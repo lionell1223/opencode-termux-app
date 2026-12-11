@@ -1,0 +1,13 @@
+Public Domain notice
+====================
+
+Some components of the bundled Alpine xz package are marked by Alpine's
+package metadata as "Public-Domain". Those components are dedicated to the
+public domain by their authors and carry no license restrictions.
+
+The xz package is distributed by Alpine Linux:
+https://tukaani.org/xz/
+https://gitlab.alpinelinux.org/alpine/aports
+
+This notice is provided for attribution and compliance; it is not itself a
+license grant for any other component.

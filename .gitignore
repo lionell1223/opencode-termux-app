@@ -3,6 +3,9 @@ local.properties
 .env
 .env.*
 secrets.properties
+*.token
+.gh-token
+.github-token
 *.keystore
 *.jks
 *.p12

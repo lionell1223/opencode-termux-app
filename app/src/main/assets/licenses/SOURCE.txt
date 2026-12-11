@@ -1,0 +1,22 @@
+Source code and license resources
+=================================
+
+OpenCode Termux application source:
+https://github.com/lionell1223/opencode-termux-app
+
+Bundled PRoot runtime source:
+https://github.com/termux/proot
+https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz
+https://github.com/termux/libandroid-shmem
+
+Bundled Alpine Linux package sources:
+https://gitlab.alpinelinux.org/alpine/aports
+https://gitlab.alpinelinux.org/alpine/apk-tools
+The per-package upstream URLs are in ROOTFS-PACKAGES.txt.
+
+Alpine 3.25.0 aarch64 minirootfs:
+https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.0-aarch64.tar.gz
+SHA-256 d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672
+
+Termux terminal modules source:
+https://github.com/termux/termux-app commit 5b657c6adf4304e5198951ce815fe0205dcac29c

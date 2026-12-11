@@ -13,8 +13,8 @@ android {
         applicationId "dev.opencode.termux"
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 3
+        versionName "1.2.0"
 
         ndk {
             abiFilters "arm64-v8a"
@@ -50,7 +50,11 @@ android {
             keepDebugSymbols += [
                 "**/libopencode.so",
                 "**/libopencode-crhandler.so",
-                "**/libtermux.so"
+                "**/libtermux.so",
+                "**/libproot.so",
+                "**/libproot-loader.so",
+                "**/libtalloc.so",
+                "**/libandroid-shmem.so"
             ]
         }
     }
@@ -59,12 +63,26 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+
+    sourceSets {
+        test {
+            resources.srcDir "src/main/assets"
+        }
+    }
+}
+
+tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+    environment "LC_ALL", "C.UTF-8"
+    environment "LANG", "C.UTF-8"
 }
 
 dependencies {
     implementation project(":terminal-emulator")
     implementation project(":terminal-view")
     implementation "androidx.annotation:annotation:1.7.1"
+    implementation "org.apache.commons:commons-compress:1.27.1"
+
+    testImplementation "junit:junit:4.13.2"
 }
 
 tasks.register("prepareOpenCodeBinary", Exec) {

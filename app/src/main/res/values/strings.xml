@@ -2,9 +2,14 @@
 <resources>
     <string name="app_name">OpenCode Termux</string>
     <string name="main_title">OpenCode Termux</string>
-    <string name="main_subtitle">A real terminal with native OpenCode for Android arm64.</string>
+    <string name="main_subtitle">Native OpenCode plus a Linux Python environment for Android arm64.</string>
     <string name="launch_opencode">Launch OpenCode</string>
+    <string name="launch_linux">Open Linux shell (Python/nano)</string>
     <string name="launch_shell">Open Android shell</string>
+    <string name="grant_storage">Grant file access for /sdcard</string>
+    <string name="manage_storage">Manage file access</string>
+    <string name="bootstrap_python">Bootstrap Python + packages</string>
+    <string name="root_mode">Root mode (real chroot)</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="about">About</string>
     <string name="paste">Paste</string>
@@ -13,5 +18,5 @@
     <string name="environment">Environment</string>
     <string name="terminal_title">OpenCode</string>
     <string name="auto_launch_note">The terminal opens automatically on a fresh launch. Use back to return to this screen.</string>
-    <string name="security_note">OpenCode executes from the read-only application native library directory. No root and no Termux app are used.</string>
+    <string name="security_note">OpenCode runs from the native library directory. The Linux environment uses PRoot, needs no root or Termux app, and mounts shared storage at /sdcard only when you grant file access.</string>
 </resources>
