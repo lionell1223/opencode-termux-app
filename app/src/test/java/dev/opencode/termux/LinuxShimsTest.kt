@@ -91,6 +91,17 @@ class LinuxShimsTest {
     }
 
     @Test
+    fun nativeDispatcherTableMatchesKotlin() {
+        // guestcmd.c mirrors LinuxShims.COMMANDS; drift silently disables shims.
+        val source = File("src/main/jni/guestcmd.c")
+        if (!source.isFile) return
+        val native = Regex("""\{"([a-z0-9]+)",\s*"([^"]+)"\}""")
+            .findAll(source.readText())
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals(LinuxShims.COMMANDS, native)
+    }
+
+    @Test
     fun commandsAreConsistentWithRootfsBinaries() {
         val rootfs = File("/data/user/0/dev.opencode.termux/files/linux/rootfs")
         if (!rootfs.isDirectory) return // device-only test; rootfs not installed in CI

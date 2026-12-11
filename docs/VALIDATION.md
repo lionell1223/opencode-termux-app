@@ -68,6 +68,19 @@
 - The public GitHub Actions `Android CI` workflow built and uploaded the original
   1.0.0 APK. The 1.1.0 workflow runs after the feature commit.
 
+### Shim dispatcher fixes (guestcmd.c)
+
+- Reproduced on device: direct shim execution failed without host `PROOT_LOADER`
+  and `PROOT_TMP_DIR`; the guest cwd was always `/home/opencode`; `wget`, `tar`,
+  `unzip` and `vi` were falsely reported missing; an empty `OPENCODE_STORAGE`
+  produced `can't sanitize binding ""` warnings.
+- The rewritten dispatcher resolves guest executables inside the rootfs (absolute
+  busybox symlinks included), maps `getcwd()` to the bound guest path, exports the
+  proot host environment itself, creates the proot temp dir when the Android cache
+  was cleared, and ignores empty storage.
+- Verified with a 21-scenario harness comparing the old and new dispatcher inside
+  the bundled rootfs (all pass); the final APK-level checks still require a device.
+
 ## Not yet performed
 
 - Installation on a physical Android device or emulator from this environment.

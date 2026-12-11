@@ -61,6 +61,30 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
+      # libguestcmd.so is a shim dispatcher, not a real library: build it from
+      # source so a prebuilt binary can never go stale again.
+      - name: Build native dispatcher from source
+        run: |
+          set -euo pipefail
+          ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+          if [ -z "$ndk_root" ]; then
+            ndk_root="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n1 || true)"
+          fi
+          if [ -z "$ndk_root" ]; then
+            sdkmanager_bin="$(command -v sdkmanager || true)"
+            if [ -z "$sdkmanager_bin" ]; then
+              sdkmanager_bin="$(find "$ANDROID_HOME" -path '*/cmdline-tools/*/bin/sdkmanager' -type f | sort | tail -n1)"
+            fi
+            yes | "$sdkmanager_bin" "ndk;26.1.10909125" >/dev/null || true
+            ndk_root="$ANDROID_HOME/ndk/26.1.10909125"
+          fi
+          cc="$(find "$ndk_root/toolchains/llvm/prebuilt" -path '*/bin/aarch64-linux-android26-clang' | head -n1)"
+          test -x "$cc"
+          "$cc" -O2 -Wall -Wextra -pie \
+            -o app/src/main/jniLibs/arm64-v8a/libguestcmd.so \
+            app/src/main/jni/guestcmd.c
+          file app/src/main/jniLibs/arm64-v8a/libguestcmd.so
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 

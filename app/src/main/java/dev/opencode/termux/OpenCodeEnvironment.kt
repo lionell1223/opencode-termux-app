@@ -40,7 +40,7 @@ object OpenCodeEnvironment {
             val loader = File(nativeLibraryDir, LinuxEnvironment.LOADER_NAME)
             val tmpLinux = File(cacheDir, "linux-tmp")
             val storage = StorageAccess.storageRoot(context)
-            return arrayOf(
+            val env = mutableListOf(
                 "HOME=${home.absolutePath}",
                 "TMPDIR=${tmp.absolutePath}",
                 "XDG_CONFIG_HOME=${File(home, ".config").absolutePath}",
@@ -58,16 +58,22 @@ object OpenCodeEnvironment {
                 "SHELL=/system/bin/sh",
                 "ANDROID_ROOT=/system",
                 "ANDROID_DATA=/data",
-                // BUG 1: proot config for the native guestcmd dispatcher
+                // BUG 1: proot config for the native guestcmd dispatcher. PROOT_LOADER and
+                // PROOT_TMP_DIR must also be in the host environment of the shim process:
+                // /data is mounted noexec, so proot cannot map its loader without them.
+                "PROOT_LOADER=${loader.absolutePath}",
+                "PROOT_TMP_DIR=${tmpLinux.absolutePath}",
                 "OPENCODE_ROOTFS=${rootfs.absolutePath}",
                 "OPENCODE_PROOT=${proot.absolutePath}",
                 "OPENCODE_LOADER=${loader.absolutePath}",
                 "OPENCODE_TMP_DIR=${tmpLinux.absolutePath}",
                 "OPENCODE_PROJECTS=${projects.absolutePath}",
                 "OPENCODE_HOME=${home.absolutePath}",
-                "OPENCODE_CACHE=${cacheDir.absolutePath}",
-                "OPENCODE_STORAGE=${storage?.absolutePath ?: ""}"
+                "OPENCODE_CACHE=${cacheDir.absolutePath}"
             )
+            // BUG 2: an empty OPENCODE_STORAGE used to become ":/sdcard" binds.
+            storage?.let { env += "OPENCODE_STORAGE=${it.absolutePath}" }
+            return env.toTypedArray()
         }
     }
 
