@@ -13,7 +13,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
 import android.widget.Toast
-import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
@@ -29,8 +28,9 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var autoLaunchScheduled = false
     private var updatingRootToggle = false
-    private var linuxInstallRequested = false
-    private val installer = Executors.newSingleThreadExecutor()
+    private val installListener: (LinuxInstaller.State) -> Unit = {
+        ui.post { if (!isFinishing && !isDestroyed) refreshEnvironment() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,26 +102,29 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        LinuxInstaller.addListener(installListener)
+    }
+
+    override fun onStop() {
+        LinuxInstaller.removeListener(installListener)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null)
-        installer.shutdownNow()
         super.onDestroy()
     }
 
     /**
-     * Extracts the bundled rootfs once so the Python/pkg shims on OpenCode's PATH
-     * work immediately. Extraction runs off the UI thread; the Linux shell can
-     * still be opened while it runs (prepare is synchronized).
+     * Extracts the bundled rootfs so the Python/pkg shims on OpenCode's PATH work.
+     * The job belongs to LinuxInstaller, not this Activity, so leaving the screen
+     * or rotating does not cancel it. Failures are persisted and shown here.
      */
     private fun installLinuxInBackground() {
-        if (linuxInstallRequested || LinuxEnvironment.isInstalled(this)) return
-        linuxInstallRequested = true
-        installer.execute {
-            runCatching { LinuxEnvironment.prepare(applicationContext) }
-            ui.post {
-                if (!isFinishing && !isDestroyed) refreshEnvironment()
-            }
-        }
+        LinuxInstaller.recoverInterrupted(this)
+        LinuxInstaller.install(this)
     }
 
     private fun refreshEnvironment() {
@@ -152,6 +155,11 @@ class MainActivity : Activity() {
             append(env.nativeLibraryDir?.absolutePath ?: "<missing>")
             append("\n")
             append(LinuxEnvironment.status(this@MainActivity))
+            append("\n")
+            val install = LinuxInstaller.state(this@MainActivity)
+            append("Linux installer: ")
+            append(install.state)
+            if (install.message.isNotBlank()) append(" - ").append(install.message)
             append("\n")
             append(StorageAccess.describe(this@MainActivity))
             env.fatalIssues.forEach { append("\n✗ ").append(it) }

@@ -23,6 +23,28 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Patterns are assembled at runtime so this workflow never contains a
+      # token-shaped literal that the scan would match.
+      - name: Scan for committed secrets
+        run: |
+          set -euo pipefail
+          p1="gh"; p1="${p1}p_[A-Za-z0-9]{20,}"
+          p2="github"; p2="${p2}_pat_[A-Za-z0-9_]{20,}"
+          status=0
+          if git grep -I -n -E "$p1" -- .; then
+            echo "::error::Possible GitHub token committed"; status=1
+          fi
+          if git grep -I -n -E "$p2|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |OPENSSH )?PRIVATE KEY-----" -- .; then
+            echo "::error::Possible secret committed"; status=1
+          fi
+          [ "$status" -eq 0 ] && echo "Secret scan clean"
+          exit "$status"
+
+      - name: Check device test script syntax
+        run: sh -n tests/test_all.sh
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
