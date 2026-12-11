@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Files
 
 class LinuxShimsTest {
 
@@ -99,7 +100,7 @@ class LinuxShimsTest {
             val exe = LinuxShims.guestExecutable(guestCommand)
             val guestPath = File(rootfs, exe.removePrefix("/"))
             assertTrue("command '$name' -> '$exe' not found in rootfs at ${guestPath.absolutePath}",
-                guestPath.isFile || guestPath.isSymbolicLink)
+                guestPath.isFile || Files.isSymbolicLink(guestPath.toPath()))
         }
     }
 }
