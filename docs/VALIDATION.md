@@ -30,6 +30,9 @@
   - `lib/arm64-v8a/libopencode.so`
   - `lib/arm64-v8a/libopencode-crhandler.so`
   - `lib/arm64-v8a/libtermux.so`
+- The public GitHub Actions `Android CI` workflow ran successfully on commit
+  `dd969d59a6824d7692bf0afe4f54ee0539ca783b`, built the APK, verified its native
+  payload, and uploaded it as the `opencode-termux-debug-apk` artifact.
 
 ## Not yet performed
 
@@ -41,9 +44,6 @@
   behavior, and OpenCode API/login flow on a device.
 - 16 KB page-size device testing.
 - Android 8.0/8.1 (API 26/27) behavior. The native OpenCode build targets API 28.
-- CI execution on the public GitHub repository. The initial `Android CI` run
-  passed and uploaded the debug APK artifact; see
-  `https://github.com/lionell1223/opencode-termux-app/actions`.
 
 ## Acceptance checks for a device run
 
