@@ -54,6 +54,7 @@ object OpenCodeEnvironment {
         }
     }
 
+    @Synchronized
     fun prepare(context: Context): Prepared {
         val filesDir = context.filesDir
         val home = File(filesDir, "home")

@@ -1,21 +1,29 @@
 package dev.opencode.termux
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
 import android.widget.Toast
-import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+
+    companion object {
+        private var launchedThisProcess = false
+        private const val REQUEST_NOTIFICATIONS = 4102
+    }
 
     private lateinit var statusView: TextView
     private lateinit var detailsView: TextView
@@ -24,13 +32,14 @@ class MainActivity : Activity() {
     private lateinit var shellButton: Button
     private lateinit var storageButton: Button
     private lateinit var bootstrapButton: Button
+    private lateinit var resumeButton: Button
     private lateinit var rootModeToggle: CheckBox
+    private lateinit var wakeToggle: CheckBox
+    private lateinit var launchToggle: CheckBox
     private lateinit var rootModeExplainer: TextView
     private val ui = Handler(Looper.getMainLooper())
-    private var autoLaunchScheduled = false
     private var updatingRootToggle = false
-    private var linuxInstallRequested = false
-    private val installer = Executors.newSingleThreadExecutor()
+    private var updatingPrefs = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +52,10 @@ class MainActivity : Activity() {
         shellButton = findViewById(R.id.button_open_shell)
         storageButton = findViewById(R.id.button_storage)
         bootstrapButton = findViewById(R.id.button_bootstrap_python)
+        resumeButton = findViewById(R.id.button_resume)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
+        wakeToggle = findViewById(R.id.wake_lock_toggle)
+        launchToggle = findViewById(R.id.launch_on_start_toggle)
         rootModeExplainer = findViewById(R.id.root_mode_explainer)
         val diagnosticsButton = findViewById<Button>(R.id.button_diagnostics)
         val aboutButton = findViewById<Button>(R.id.button_about)
@@ -66,16 +78,31 @@ class MainActivity : Activity() {
             refreshRootMode()
             if (firstEnable) showRootModeExplanation()
         }
+        val prefs = getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE)
+        updatingPrefs = true
+        wakeToggle.isChecked = prefs.getBoolean(SessionHost.PREF_WAKE, true)
+        launchToggle.isChecked = prefs.getBoolean("launch_on_start", true)
+        updatingPrefs = false
+        wakeToggle.setOnCheckedChangeListener { _, checked ->
+            if (updatingPrefs) return@setOnCheckedChangeListener
+            prefs.edit().putBoolean(SessionHost.PREF_WAKE, checked).apply()
+            SessionHost.peek()?.reloadWake()
+        }
+        launchToggle.setOnCheckedChangeListener { _, checked ->
+            if (updatingPrefs) return@setOnCheckedChangeListener
+            prefs.edit().putBoolean("launch_on_start", checked).apply()
+        }
+        resumeButton.setOnClickListener {
+            startActivity(Intent(this, TerminalActivity::class.java))
+        }
 
         refreshEnvironment()
-        installLinuxInBackground()
+        requestNotificationPermission()
 
-        if (savedInstanceState == null && !autoLaunchScheduled) {
-            autoLaunchScheduled = true
+        if (savedInstanceState == null && !launchedThisProcess && launchToggle.isChecked) {
+            launchedThisProcess = true
             ui.postDelayed({
-                if (!isFinishing && !isDestroyed) {
-                    launchTerminal(TerminalActivity.MODE_OPENCODE)
-                }
+                if (!isFinishing && !isDestroyed) launchTerminal(TerminalActivity.MODE_OPENCODE)
             }, 400)
         }
     }
@@ -104,24 +131,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null)
-        installer.shutdownNow()
         super.onDestroy()
-    }
-
-    /**
-     * Extracts the bundled rootfs once so the Python/pkg shims on OpenCode's PATH
-     * work immediately. Extraction runs off the UI thread; the Linux shell can
-     * still be opened while it runs (prepare is synchronized).
-     */
-    private fun installLinuxInBackground() {
-        if (linuxInstallRequested || LinuxEnvironment.isInstalled(this)) return
-        linuxInstallRequested = true
-        installer.execute {
-            runCatching { LinuxEnvironment.prepare(applicationContext) }
-            ui.post {
-                if (!isFinishing && !isDestroyed) refreshEnvironment()
-            }
-        }
     }
 
     private fun refreshEnvironment() {
@@ -167,6 +177,9 @@ class MainActivity : Activity() {
             getString(R.string.grant_storage)
         }
         refreshRootMode()
+        val running = SessionHost.peek()?.sessions()?.count { it.running } ?: 0
+        resumeButton.visibility = if (running > 0) View.VISIBLE else View.GONE
+        resumeButton.text = if (running == 1) "Resume 1 session" else "Resume $running sessions"
     }
 
     private fun refreshRootMode() {
@@ -196,9 +209,14 @@ class MainActivity : Activity() {
     }
 
     private fun launchTerminal(mode: String) {
-        val intent = Intent(this, TerminalActivity::class.java)
-            .putExtra(TerminalActivity.EXTRA_MODE, mode)
-        startActivity(intent)
+        SessionHost.request(this, mode)
+        startActivity(Intent(this, TerminalActivity::class.java))
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
     private fun showStorageAccessDialog() {
@@ -238,16 +256,15 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("About OpenCode Termux")
             .setMessage(
-                "OpenCode Termux 1.2.0\n\n" +
-                    "A Termux-style terminal with a native Android arm64 OpenCode binary " +
-                    "bundled as an executable native library. No Termux app and no root are " +
-                    "required for the native path.\n\n" +
-                    "OpenCode runs from applicationInfo.nativeLibraryDir, which remains " +
-                    "executable under modern Android W^X restrictions. HOME, TMPDIR, XDG " +
-                    "directories and PATH are private to this app.\n\n" +
-                    "The optional Linux environment uses PRoot with Alpine Linux and includes " +
-                    "Python 3, pip, bash, nano, git and curl. Grant all-files access to mount " +
-                    "shared storage at /sdcard.\n\n" +
+                "OpenCode Termux 2.0.0\n\n" +
+                    "A terminal host with a native Android arm64 OpenCode binary, an Alpine " +
+                    "Linux rootfs under PRoot, and an Android shell. Sessions stay running in " +
+                    "a foreground service after you leave the screen. No Termux app is required.\n\n" +
+                    "OpenCode runs from applicationInfo.nativeLibraryDir. Pinch the terminal to " +
+                    "zoom. Long-press a link to open it. Linux shims repair DNS and refuse to " +
+                    "exec a command that is not actually in the rootfs.\n\n" +
+                    "Root mode, when su exists, is a real chroot into the same /home/opencode " +
+                    "tree. It stays off until you enable it.\n\n" +
                     "Upstream: termux/termux-app, Hope2333/opencode-termux, anomalyco/opencode, " +
                     "termux/proot, alpinelinux.org. See README, NOTICE and third_party/ for licenses."
             )

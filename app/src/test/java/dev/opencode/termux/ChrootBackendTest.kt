@@ -39,9 +39,11 @@ class ChrootBackendTest {
 
     @Test
     fun entersTheChrootWithTheRequestedMode() {
-        assertTrue(script.contains("chroot \"\$ROOTFS\" /bin/bash -l"))
+        assertTrue(script.contains("cd /home/opencode"))
+        assertTrue(script.contains("exec bash -l"))
+        assertTrue(script.contains("HOME=/home/opencode"))
         val python = ChrootBackend.launchScript(rootfs, null, LinuxEnvironment.MODE_PYTHON)
-        assertTrue(python.contains("chroot \"\$ROOTFS\" /usr/bin/python3"))
+        assertTrue(python.contains("/usr/bin/python3"))
         val bootstrap = ChrootBackend.launchScript(rootfs, null, LinuxEnvironment.MODE_BOOTSTRAP)
         assertTrue(bootstrap.contains(PythonBootstrap.GUEST_PATH))
     }

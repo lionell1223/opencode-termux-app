@@ -123,10 +123,13 @@ class ChrootBackend(
     companion object {
         fun guestCommand(mode: String): String {
             return when (mode) {
-                LinuxEnvironment.MODE_PYTHON -> "/usr/bin/python3"
+                LinuxEnvironment.MODE_PYTHON ->
+                    "/usr/bin/env HOME=/home/opencode /usr/bin/python3"
                 LinuxEnvironment.MODE_BOOTSTRAP ->
-                    "/bin/bash -lc " + shellQuote("bash " + PythonBootstrap.GUEST_PATH)
-                else -> "/bin/bash -l"
+                    "/usr/bin/env HOME=/home/opencode /bin/bash -lc " +
+                        shellQuote("cd /home/opencode && bash " + PythonBootstrap.GUEST_PATH)
+                else ->
+                    "/usr/bin/env HOME=/home/opencode /bin/bash -lc 'cd /home/opencode && exec bash -l'"
             }
         }
 
@@ -136,6 +139,7 @@ class ChrootBackend(
                 appendLine("set -u")
                 appendLine("ROOTFS=$rootfs")
                 appendLine("cleanup() {")
+                appendLine("  umount \"\$ROOTFS/storage/emulated/0\" 2>/dev/null || true")
                 appendLine("  umount \"\$ROOTFS/sdcard\" 2>/dev/null || true")
                 appendLine("  umount \"\$ROOTFS/mnt/sdcard\" 2>/dev/null || true")
                 appendLine("  umount \"\$ROOTFS/dev/pts\" 2>/dev/null || true")
@@ -151,7 +155,7 @@ class ChrootBackend(
                 appendLine("  echo 'chroot: the chroot binary is not available on this device.' >&2")
                 appendLine("  exit 127")
                 appendLine("fi")
-                appendLine("for dir in proc sys dev dev/pts sdcard mnt/sdcard; do mkdir -p \"\$ROOTFS/\$dir\"; done")
+                appendLine("for dir in proc sys dev dev/pts sdcard mnt/sdcard storage storage/emulated storage/emulated/0 home/opencode; do mkdir -p \"\$ROOTFS/\$dir\"; done")
                 appendLine("mount --bind /proc \"\$ROOTFS/proc\" || {")
                 appendLine("  echo 'chroot: cannot mount /proc. SELinux may block it; SELinux was not changed.' >&2")
                 appendLine("  exit 3")
@@ -170,16 +174,18 @@ class ChrootBackend(
                     appendLine("if [ -d \"\$STORAGE\" ]; then")
                     appendLine("  mount --bind \"\$STORAGE\" \"\$ROOTFS/sdcard\" 2>/dev/null || echo 'chroot: warning: /sdcard bind failed' >&2")
                     appendLine("  mount --bind \"\$STORAGE\" \"\$ROOTFS/mnt/sdcard\" 2>/dev/null || true")
+                    appendLine("  mount --bind \"\$STORAGE\" \"\$ROOTFS/storage/emulated/0\" 2>/dev/null || true")
                     appendLine("fi")
                 }
                 appendLine("if [ ! -s \"\$ROOTFS/etc/resolv.conf\" ]; then")
                 appendLine("  DNS=\"\$(getprop net.dns1 2>/dev/null || true)\"")
-                appendLine("  [ -n \"\$DNS\" ] && printf 'nameserver %s\\n' \"\$DNS\" > \"\$ROOTFS/etc/resolv.conf\"")
+                appendLine("  if [ -n \"\$DNS\" ]; then printf 'nameserver %s\\n' \"\$DNS\" > \"\$ROOTFS/etc/resolv.conf\"; else printf 'nameserver 1.1.1.1\\nnameserver 8.8.8.8\\n' > \"\$ROOTFS/etc/resolv.conf\"; fi")
                 appendLine("fi")
-                appendLine("export HOME=/root")
-                appendLine("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                appendLine("export HOME=/home/opencode")
+                appendLine("export PATH=/home/opencode/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
                 appendLine("export TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8")
                 appendLine("export PIP_BREAK_SYSTEM_PACKAGES=1")
+                appendLine("export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt")
                 appendLine("chroot \"\$ROOTFS\" " + guestCommand(mode))
                 appendLine("exit \$?")
             }

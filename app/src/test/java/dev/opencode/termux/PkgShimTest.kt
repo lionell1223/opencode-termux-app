@@ -24,8 +24,11 @@ class PkgShimTest {
     @Test
     fun supportsInstallUpdateAndSearch() {
         assertTrue(PkgShim.SCRIPT.contains("update) apk update"))
-        assertTrue(PkgShim.SCRIPT.contains("install)"))
+        assertTrue(PkgShim.SCRIPT.contains("install|add|reinstall)"))
+        assertTrue(PkgShim.SCRIPT.contains("pkg install: no packages given"))
         assertTrue(PkgShim.SCRIPT.contains("search) apk search"))
+        assertEquals("nodejs", PkgShim.PACKAGE_MAP["node"])
+        assertEquals("build-base", PkgShim.PACKAGE_MAP["gcc"])
     }
 
     @Test

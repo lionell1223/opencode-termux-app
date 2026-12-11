@@ -4,6 +4,11 @@
 
 ### `:app`
 
+- `SessionHost`: a foreground service that owns every `TerminalSession`.
+  `TerminalActivity` is a view over that service. Back finishes the activity
+  and leaves the processes running. One OpenCode session is reused; Linux and
+  Android shells stack as tabs. The service restarts itself from
+  `onTaskRemoved` when a session is still running.
 - `MainActivity`: launcher, environment status, storage-permission control,
   diagnostics, About, and buttons to open OpenCode, the Linux shell, or the
   Android shell. It auto-opens OpenCode once after a fresh launch.
@@ -146,9 +151,9 @@ storage into the guest without permission.
 
 - Missing/incorrect ABI, binary, shim, or ELF magic: the app displays the fatal
   issue and opens `/system/bin/sh` with diagnostics.
-- OpenCode exits: the terminal shows the exit status and the menu offers restart
-  or another shell. The session is not automatically restarted to avoid a crash
-  loop.
+- OpenCode exits: the tab stays, marked exited, and the menu offers a new
+  session. The service does not automatically restart it, to avoid a crash loop.
+- Leaving the terminal activity does not finish the session.
 - Linux rootfs extraction fails: the staging directory is removed, the previous
   rootfs (if any) is left in place, and the error is shown with a diagnostics
   action.

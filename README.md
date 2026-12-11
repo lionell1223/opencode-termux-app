@@ -15,10 +15,13 @@ OpenCode release.
 
 ## Status
 
-- Version 1.2.0 adds dual runtime modes (PRoot by default, real chroot when
-  `su` is available), a one-command Python bootstrap, and ADB/Shizuku process
-  listing. Version 1.1.0 added the embedded Linux environment, device file
-  access, Python, shell-script execution and a terminal editor.
+- Version 2.0.0 keeps OpenCode, Linux and Android shell sessions alive in a
+  foreground service after you leave the screen, with a tab strip, pinch-zoom,
+  link long-press, bell alerts and a 6-hour partial wake lock. Linux shims now
+  repair an empty `resolv.conf` and refuse to exec a command that is not in the
+  rootfs. Root mode chroots into the same `/home/opencode` tree as PRoot, so
+  `pkg` and pip installs stay on `PATH`. Version 1.2.0 added dual runtime modes,
+  a one-command Python bootstrap, and ADB/Shizuku process listing.
 - The Gradle debug APK builds locally and contains the verified native payloads,
   PRoot runtime, Alpine rootfs and license/source notices.
 - The native OpenCode executable, PRoot, Python, pip, bash, script execution and
@@ -368,8 +371,9 @@ The Linux path additionally sets `PROOT_LOADER`, `PROOT_TMP_DIR`, guest
   works. The bootstrap installs them where the package manager provides them.
 - PATH shims (`python3`, `pkg`, `bash`, ...) execute through PRoot, so they are
   slower than native binaries and need the Linux rootfs. The rootfs is extracted
-  in the background on first app start; until then the shims print an
-  instruction instead of running.
+  in the background on first process start; until then the shims print an
+  instruction instead of running. A shim whose guest binary is absent exits 127
+  and names the missing path instead of dumping a PRoot exec error.
 - The `pkg` shim is a best-effort Termux compatibility layer over `apk`. Only a
   subset of Termux package names are mapped; everything else is passed through.
 
@@ -396,8 +400,10 @@ The Linux path additionally sets `PROOT_LOADER`, `PROOT_TMP_DIR`, guest
   library is 4 KB-page aligned. The OpenCode payload and shim are 16 KB-aligned.
 - The native OpenCode source build is not reproducible in ordinary CI; it
   requires a Termux arm64 toolchain and substantial compute.
-- Terminal sessions are owned by `TerminalActivity`; background sessions are not
-  provided as a service.
+- Terminal sessions are owned by a foreground service. Leaving the activity
+  does not kill them. A force-stop does. The partial wake lock drops after 6
+  hours so a forgotten session cannot spin the CPU forever. Swiping the task
+  away asks the service to come back; some OEM killers still win.
 - Some terminals/keyboards do not expose all modifier combinations. The extra
   key row covers common keys, and Ctrl/Alt toggles affect keyboard input.
 

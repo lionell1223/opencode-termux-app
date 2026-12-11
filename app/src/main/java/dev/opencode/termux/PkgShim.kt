@@ -20,11 +20,28 @@ object PkgShim {
         "cmake" to "cmake",
         "ninja" to "ninja",
         "make" to "make",
+        "gcc" to "build-base",
+        "g++" to "build-base",
         "git" to "git",
+        "curl" to "curl",
+        "wget" to "wget",
+        "nano" to "nano",
+        "vim" to "vim",
+        "neovim" to "neovim",
+        "nvim" to "neovim",
         "nodejs" to "nodejs",
+        "node" to "nodejs",
         "npm" to "npm",
+        "openssl" to "openssl",
+        "sqlite" to "sqlite",
+        "openssh" to "openssh-client",
+        "ssh" to "openssh-client",
         "rust" to "rust",
-        "cargo" to "cargo"
+        "cargo" to "cargo",
+        "unzip" to "unzip",
+        "zip" to "zip",
+        "tmux" to "tmux",
+        "htop" to "htop"
     )
 
     val SCRIPT: String = buildString {
@@ -44,16 +61,23 @@ object PkgShim {
         appendLine("case \"\$cmd\" in")
         appendLine("  update) apk update ;;")
         appendLine("  upgrade) apk upgrade ;;")
-        appendLine("  install)")
+        appendLine("  install|add|reinstall)")
+        appendLine("    n=0")
         appendLine("    for p in \"\$@\"; do")
         appendLine("      case \"\$p\" in -*) continue ;; esac")
+        appendLine("      n=\$((n+1))")
         appendLine("      m=\"\$(map \"\$p\")\"")
         appendLine("      [ \"\$p\" != \"\$m\" ] && echo \"pkg: \$p -> \$m (apk)\"")
         appendLine("      apk add \"\$m\" || exit 1")
+        appendLine("    done")
+        appendLine("    [ \"\$n\" -gt 0 ] || { echo 'pkg install: no packages given' >&2; exit 2; } ;;")
+        appendLine("  uninstall|remove|del)")
+        appendLine("    for p in \"\$@\"; do")
+        appendLine("      case \"\$p\" in -*) continue ;; esac")
+        appendLine("      apk del \"\$(map \"\$p\")\" || exit 1")
         appendLine("    done ;;")
-        appendLine("  uninstall|remove)")
-        appendLine("    for p in \"\$@\"; do apk del \"\$(map \"\$p\")\" || exit 1; done ;;")
-        appendLine("  list-installed) apk info ;;")
+        appendLine("  list-installed|list) apk info ;;")
+        appendLine("  files) apk info -L \"\$@\" ;;")
         appendLine("  search) apk search \"\$@\" ;;")
         appendLine("  *)")
         appendLine("    echo \"pkg shim: unsupported command '\$cmd'. Try: pkg install <package> (backed by apk).\" >&2")

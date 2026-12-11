@@ -1,5 +1,6 @@
 package dev.opencode.termux
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,12 @@ class LinuxShimsTest {
         assertTrue(script.contains("PROOT_TMP_DIR="))
         assertTrue(script.contains("-r \"\$ROOTFS\""))
         assertTrue(script.contains("/usr/bin/python3 \"\$@\""))
+        assertTrue(script.contains("is not in the Linux rootfs"))
+        assertTrue(script.contains("nameserver 1.1.1.1"))
+        assertTrue(script.contains("-L \"\$ROOTFS/etc/resolv.conf\""))
+        assertTrue(script.contains("SSL_CERT_FILE="))
         assertFalse(script.contains("setenforce"))
+        assertEquals("/usr/bin/python3", LinuxShims.guestExecutable("/usr/bin/python3 -m pip"))
     }
 
     @Test

@@ -33,9 +33,15 @@ Python, and installed packages persist in the rootfs.
 
 The shims include `python`, `python3`, `pip`, `pip3`, `pkg`, `bash`, `git`,
 `nano`, `curl`, `wget`, `openssl`, `sqlite3`, `ssh`, `gcc`, `make`, `cmake`,
-`node`, `npm`, `tar`, `zip`, `unzip`, `vi` and `vim`. A command that is not
-installed in the rootfs fails with the guest "not found" error; install it with
-`pkg install <name>`.
+`node`, `npm`, `tar`, `zip`, `unzip`, `vi` and `vim`. Before exec, the shim
+checks that the guest binary exists in the rootfs and, if `/etc/resolv.conf`
+is empty, writes public resolvers. A missing command exits 127 and tells you
+to `pkg install` it. `pkg install node` maps to `nodejs`, `pkg install gcc`
+maps to `build-base`.
+
+Root mode uses the same guest home (`/home/opencode`) and the same
+`.local/bin` PATH entry as PRoot, and bind-mounts shared storage at `/sdcard`,
+`/mnt/sdcard` and `/storage/emulated/0`.
 
 Inside the rootfs, `/home/opencode/.local/bin/pkg` is a Termux-style shim over
 Alpine `apk`. `pkg install python` maps to `apk add python3`, `python-pip` to

@@ -22,7 +22,7 @@ object PythonBootstrap {
         appendLine("#!/bin/sh")
         appendLine("# Python bootstrap: interpreter, pip, build tools and a package baseline.")
         appendLine("# Supported package managers: pkg (Termux), apt (Debian/Ubuntu), apk (Alpine).")
-        appendLine("set -u")
+        appendLine("set -eu")
         appendLine("export PIP_BREAK_SYSTEM_PACKAGES=1")
         appendLine("echo '== OpenCode Termux Python bootstrap =='")
         appendLine("if command -v pkg >/dev/null 2>&1 && [ -n \"\${PREFIX:-}\" ]; then")

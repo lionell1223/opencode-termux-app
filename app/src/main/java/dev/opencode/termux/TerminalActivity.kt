@@ -5,11 +5,11 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.text.TextUtils
+import android.text.InputType
 import android.util.Log
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -18,23 +18,21 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import com.termux.terminal.TerminalSession
-import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
-import java.nio.charset.StandardCharsets
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
-class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
+class TerminalActivity : Activity(), TerminalViewClient {
 
     companion object {
         private const val TAG = "OpenCodeTerminal"
         const val EXTRA_MODE = "mode"
+        const val EXTRA_INPUT = "input"
         const val MODE_OPENCODE = "opencode"
         const val MODE_SHELL = "shell"
         const val MODE_LINUX = LinuxEnvironment.MODE_LINUX
@@ -54,36 +52,58 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         private const val MENU_GRANT_STORAGE = 11
         private const val MENU_BOOTSTRAP_PYTHON = 12
         private const val MENU_PROCESS_LIST = 13
-
-        private const val MIN_FONT_SIZE = 10
-        private const val MAX_FONT_SIZE = 28
-        private const val DEFAULT_FONT_SIZE = 14
+        private const val MENU_CLOSE = 14
+        private const val MENU_SHARE = 15
+        private const val MENU_COMMAND = 16
     }
 
     private lateinit var terminalView: TerminalView
     private lateinit var titleView: TextView
     private lateinit var errorBanner: TextView
     private lateinit var keysContainer: LinearLayout
+    private lateinit var tabsContainer: LinearLayout
     private lateinit var menuButton: Button
     private lateinit var keyboardButton: Button
     private lateinit var pasteButton: Button
 
-    private lateinit var sessionManager: SessionManager
     private var prepared: OpenCodeEnvironment.Prepared? = null
-    private var linuxPrepared: LinuxEnvironment.Prepared? = null
-    private var session: TerminalSession? = null
-    private var currentMode = MODE_OPENCODE
-    private var fontSize = DEFAULT_FONT_SIZE
-    private var linuxRequestId = 0
-    private var pendingInput: String? = null
-    private val linuxWorker: ExecutorService = Executors.newSingleThreadExecutor()
+    private var fontSize = FontScale.DEFAULT
+    private var tabSignature = ""
+    private var shownStatus: String? = null
 
     private var ctrlDown = false
     private var altDown = false
+    private var ctrlLocked = false
+    private var altLocked = false
     private var ctrlButton: Button? = null
     private var altButton: Button? = null
 
-    private val ui = Handler(Looper.getMainLooper())
+    private val sessionListener = object : SessionHost.Listener {
+        override fun onSessionsChanged() {
+            if (!isFinishing && !isDestroyed) renderSessions()
+        }
+
+        override fun onSessionText(id: Long) {
+            val host = SessionHost.peek() ?: return
+            if (host.active()?.id == id && !isFinishing && !isDestroyed) {
+                terminalView.onScreenUpdated()
+            }
+        }
+
+        override fun onBell(id: Long) {
+            if (!isFinishing && !isDestroyed) showBanner("Bell from session $id", keepVisible = false)
+        }
+
+        override fun onCopy(text: String): Boolean {
+            copyToClipboard(text)
+            return true
+        }
+
+        override fun onPaste(id: Long) {
+            val host = SessionHost.peek() ?: return
+            if (host.active()?.id == id) pasteFromClipboard()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,14 +114,15 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         titleView = findViewById(R.id.terminal_title)
         errorBanner = findViewById(R.id.terminal_banner)
         keysContainer = findViewById(R.id.extra_keys)
+        tabsContainer = findViewById(R.id.session_tabs)
         menuButton = findViewById(R.id.button_menu)
         keyboardButton = findViewById(R.id.button_keyboard)
         pasteButton = findViewById(R.id.button_paste)
+        findViewById<Button>(R.id.button_new_session).setOnClickListener { showNewSessionDialog() }
 
-        sessionManager = SessionManager(this)
-        fontSize = getSharedPreferences("terminal_ui", MODE_PRIVATE)
-            .getInt("font_size", DEFAULT_FONT_SIZE)
-            .coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
+        fontSize = getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE)
+            .getInt("font_size", FontScale.DEFAULT)
+            .coerceIn(FontScale.MIN, FontScale.MAX)
 
         terminalView.setTerminalViewClient(this)
         terminalView.setTextSize(fontSize)
@@ -115,8 +136,20 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
         buildExtraKeys()
 
-        currentMode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_OPENCODE
-        startRequestedSession(currentMode)
+        val mode = intent?.getStringExtra(EXTRA_MODE)
+        if (mode != null) {
+            SessionHost.request(this, mode, intent?.getStringExtra(EXTRA_INPUT))
+            intent.removeExtra(EXTRA_MODE)
+            intent.removeExtra(EXTRA_INPUT)
+        } else {
+            SessionHost.request(this)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SessionHost.addListener(sessionListener)
+        renderSessions()
     }
 
     override fun onResume() {
@@ -124,15 +157,18 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         terminalView.setTerminalCursorBlinkerState(true, true)
     }
 
-    override fun onDestroy() {
-        linuxRequestId++
-        linuxWorker.shutdownNow()
-        ui.removeCallbacksAndMessages(null)
-        if (isFinishing) {
-            session?.finishIfRunning()
-            session = null
-        }
-        super.onDestroy()
+    override fun onStop() {
+        SessionHost.removeListener(sessionListener)
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val mode = intent.getStringExtra(EXTRA_MODE) ?: return
+        SessionHost.request(this, mode, intent.getStringExtra(EXTRA_INPUT))
+        intent.removeExtra(EXTRA_MODE)
+        intent.removeExtra(EXTRA_INPUT)
     }
 
     override fun onRequestPermissionsResult(
@@ -145,7 +181,7 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             val granted = StorageAccess.hasAccess(this)
             Toast.makeText(
                 this,
-                if (granted) "File access granted. Reopen the Linux shell to mount /sdcard."
+                if (granted) "File access granted. New Linux sessions mount /sdcard."
                 else "File access was not granted.",
                 Toast.LENGTH_LONG
             ).show()
@@ -155,170 +191,92 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     @Deprecated("Deprecated in Android 13")
     override fun onBackPressed() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        if (imm?.hideSoftInputFromWindow(terminalView.windowToken, 0) == true) {
-            return
-        }
+        if (imm?.hideSoftInputFromWindow(terminalView.windowToken, 0) == true) return
         @Suppress("DEPRECATION")
         super.onBackPressed()
     }
 
-    private fun startRequestedSession(mode: String) {
-        currentMode = mode
-        if (mode == MODE_LINUX || mode == MODE_PYTHON || mode == MODE_BOOTSTRAP) {
-            startLinuxSession(mode)
+    private fun renderSessions() {
+        val host = SessionHost.peek()
+        if (host == null) {
+            titleView.text = "Starting"
             return
         }
-
-        linuxRequestId++
-        val env = try {
-            OpenCodeEnvironment.prepare(this)
-        } catch (error: Exception) {
-            showFatalError("OpenCode Termux setup failed", error)
-            return
+        val sessions = host.sessions()
+        val active = host.active()
+        val signature = sessions.joinToString("|") { "${it.id}:${it.label}:${it.id == active?.id}" }
+        if (signature != tabSignature) {
+            tabSignature = signature
+            rebuildTabs(host, sessions, active?.id ?: -1)
         }
-        prepared = env
-
-        when {
-            mode == MODE_SHELL -> startShell(env, banner = null)
-            !env.isReady -> {
-                val detail = buildString {
-                    append("OpenCode cannot start on this device.\n\n")
-                    env.fatalIssues.forEach { append("• ").append(it).append('\n') }
-                    append("\nA diagnostic Android shell has been opened instead. ")
-                    append("Use Menu > Diagnostics to copy details.")
-                }
-                showBanner(detail.replace("\n", " ").trim(), keepVisible = true)
-                startShell(env, banner = detail)
-            }
-            else -> {
-                if (env.warnings.isNotEmpty()) {
-                    showBanner(env.warnings.joinToString(" "), keepVisible = false)
-                }
-                val cleanup = OpenCodeService.cleanup()
-                if (cleanup.killedPids.isNotEmpty()) {
-                    showBanner(
-                        "Stopped stale OpenCode server (pid ${cleanup.killedPids.joinToString()}).",
-                        keepVisible = false
-                    )
-                }
-                if (!cleanup.portFree) {
-                    showBanner(
-                        "Port ${OpenCodeService.MANAGED_PORT} is in use by another process. " +
-                            "Close the other OpenCode instance or run: opencode service set port <port>",
-                        keepVisible = true
-                    )
-                }
-                try {
-                    val opened = sessionManager.startOpenCode(env, this)
-                    attachSession(opened, "OpenCode")
-                } catch (error: Exception) {
-                    val detail = "OpenCode failed to launch: ${error.message}"
-                    showBanner(detail, keepVisible = false)
-                    startShell(env, banner = detail)
-                }
-            }
+        titleView.text = active?.label ?: "No session"
+        val session = active?.let { host.sessionFor(it.id) }
+        if (session != null && terminalView.currentSession !== session) {
+            terminalView.attachSession(session)
+            terminalView.requestFocus()
+            terminalView.post { terminalView.updateSize() }
+        }
+        val status = host.statusMessage
+        if (!status.isNullOrBlank() && status != shownStatus) {
+            shownStatus = status
+            showBanner(status, keepVisible = false)
+        }
+        if (sessions.isEmpty()) {
+            showBanner("No live session. Use + or Menu to start one. Back leaves running sessions alive.", true)
         }
     }
 
-    private fun startShell(env: OpenCodeEnvironment.Prepared, banner: String?) {
-        try {
-            val shell = sessionManager.startShell(env, this)
-            attachSession(shell, "Android shell")
-            if (!banner.isNullOrBlank()) {
-                showBanner(banner, keepVisible = true)
+    private fun rebuildTabs(host: SessionHost, sessions: List<SessionRoster.Entry>, activeId: Long) {
+        tabsContainer.removeAllViews()
+        sessions.forEach { entry ->
+            val button = Button(this)
+            button.text = entry.label
+            button.isAllCaps = false
+            button.isSelected = entry.id == activeId
+            button.textSize = 12f
+            button.typeface = Typeface.MONOSPACE
+            button.setTextColor(getColor(R.color.key_text))
+            button.background = getDrawable(R.drawable.bg_key)
+            button.minWidth = 0
+            button.minimumWidth = 0
+            button.minHeight = 0
+            button.minimumHeight = 0
+            button.setPadding(dp(8), 0, dp(8), 0)
+            button.stateListAnimator = null
+            button.isFocusable = false
+            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+            params.setMargins(dp(2), 0, dp(2), 0)
+            button.layoutParams = params
+            button.setOnClickListener { host.focus(entry.id) }
+            button.setOnLongClickListener {
+                confirmClose(entry.id, entry.label)
+                true
             }
-        } catch (error: Exception) {
-            showFatalError("Unable to start the Android terminal shell", error)
+            tabsContainer.addView(button)
         }
     }
 
-    private fun startLinuxSession(mode: String) {
-        val requestId = ++linuxRequestId
-        val label = when (mode) {
-            MODE_PYTHON -> "Python"
-            MODE_BOOTSTRAP -> "Python bootstrap"
-            else -> "Linux shell"
-        }
-        showBanner("Preparing the Linux environment. First use extracts the bundled rootfs.", true)
-        titleView.text = "$label (preparing)"
-        linuxWorker.execute {
-            try {
-                val linux = LinuxEnvironment.prepare(applicationContext) { message ->
-                    ui.post {
-                        if (requestId == linuxRequestId && !isFinishing && !isDestroyed) {
-                            errorBanner.text = message
-                        }
-                    }
-                }
-                ui.post {
-                    if (requestId != linuxRequestId || isFinishing || isDestroyed) return@post
-                    linuxPrepared = linux
-                    try {
-                        val selection = RuntimeManager.select(
-                            applicationContext,
-                            RuntimeManager.isRootModeEnabled(applicationContext)
-                        )
-                        val newSession = sessionManager.startLinux(linux, mode, selection, this)
-                        attachSession(newSession, "$label (${selection.kind.label})")
-                        val warnings = linux.warnings + selection.warnings
-                        if (warnings.isEmpty()) {
-                            errorBanner.visibility = View.GONE
-                            val hint = when (mode) {
-                                MODE_BOOTSTRAP ->
-                                    "Bootstrap running. It installs Python, pip, build tools and the baseline packages."
-                                else ->
-                                    "Linux ready. Try: python3, bash /sdcard/script.sh, nano /sdcard/notes.txt"
-                            }
-                            showBanner(hint, keepVisible = false)
-                        } else {
-                            showBanner(warnings.joinToString(" "), keepVisible = true)
-                        }
-                    } catch (error: Exception) {
-                        showFatalError("Unable to start the Linux environment", error)
-                    }
-                }
-            } catch (error: Exception) {
-                ui.post {
-                    if (requestId == linuxRequestId && !isFinishing && !isDestroyed) {
-                        showFatalError("Unable to prepare the Linux environment", error)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun attachSession(newSession: TerminalSession, label: String) {
-        session?.finishIfRunning()
-        session = newSession
-        terminalView.attachSession(newSession)
-        terminalView.requestFocus()
-        terminalView.post { terminalView.updateSize() }
-        titleView.text = label
-        pendingInput?.let { input ->
-            pendingInput = null
-            ui.postDelayed({
-                if (session === newSession && !isFinishing && !isDestroyed) {
-                    val bytes = input.toByteArray(StandardCharsets.UTF_8)
-                    newSession.write(bytes, 0, bytes.size)
-                }
-            }, 400)
-        }
-    }
-
-    private fun showFatalError(title: String, error: Throwable) {
-        Log.e(TAG, title, error)
-        val message = buildString {
-            append(error.message ?: error.javaClass.simpleName)
-            append("\n\n")
-            append("Native dir: ")
-            append(applicationInfo.nativeLibraryDir ?: "<null>")
-        }
-        showBanner(message.replace("\n", " "), keepVisible = true)
+    private fun confirmClose(id: Long, label: String) {
         AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton("Copy details") { _, _ -> copyToClipboard(message) }
-            .setNegativeButton("Close", null)
+            .setTitle("Close session")
+            .setMessage("Stop $label? Other sessions keep running.")
+            .setPositiveButton("Close") { _, _ -> SessionHost.peek()?.close(id) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showNewSessionDialog() {
+        val labels = arrayOf(
+            "OpenCode",
+            "Linux shell",
+            "Python REPL",
+            "Python bootstrap",
+            "Android shell"
+        )
+        val modes = arrayOf(MODE_OPENCODE, MODE_LINUX, MODE_PYTHON, MODE_BOOTSTRAP, MODE_SHELL)
+        AlertDialog.Builder(this)
+            .setTitle("New session")
+            .setItems(labels) { _, which -> SessionHost.request(this, modes[which]) }
             .show()
     }
 
@@ -347,13 +305,12 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     }
 
     private fun sendText(text: String) {
-        val target = session
-        if (target == null) {
-            Toast.makeText(this, "Terminal is starting", Toast.LENGTH_SHORT).show()
+        val host = SessionHost.peek()
+        val id = host?.active()?.id
+        if (host == null || id == null || !host.write(id, text)) {
+            Toast.makeText(this, "Session is not running", Toast.LENGTH_SHORT).show()
             return
         }
-        val bytes = text.toByteArray(StandardCharsets.UTF_8)
-        target.write(bytes, 0, bytes.size)
         terminalView.requestFocus()
     }
 
@@ -373,77 +330,86 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun showMenu() {
         val menu = PopupMenu(this, menuButton)
         menu.menu.add(0, MENU_RESTART_OPENCODE, 0, "Restart OpenCode")
-        menu.menu.add(0, MENU_LINUX_SHELL, 1, "Open Linux shell (Python/nano)")
-        menu.menu.add(0, MENU_PYTHON_REPL, 2, "Python REPL")
+        menu.menu.add(0, MENU_LINUX_SHELL, 1, "New Linux shell")
+        menu.menu.add(0, MENU_PYTHON_REPL, 2, "New Python REPL")
         menu.menu.add(0, MENU_BOOTSTRAP_PYTHON, 3, "Bootstrap Python")
         menu.menu.add(0, MENU_PROCESS_LIST, 4, "All processes (ADB/Shizuku)")
-        menu.menu.add(0, MENU_NEW_SHELL, 5, "Open Android shell")
-        menu.menu.add(0, MENU_GRANT_STORAGE, 6, "Grant file access")
-        menu.menu.add(0, MENU_PASTE, 7, "Paste")
-        menu.menu.add(0, MENU_KEYBOARD, 8, "Keyboard")
-        menu.menu.add(0, MENU_FONT_UP, 9, "Font size +")
-        menu.menu.add(0, MENU_FONT_DOWN, 10, "Font size -")
-        menu.menu.add(0, MENU_DIAGNOSTICS, 11, "Diagnostics")
-        menu.menu.add(0, MENU_ABOUT, 12, "About")
-
+        menu.menu.add(0, MENU_NEW_SHELL, 5, "New Android shell")
+        menu.menu.add(0, MENU_COMMAND, 6, "Send command")
+        menu.menu.add(0, MENU_CLOSE, 7, "Close this session")
+        menu.menu.add(0, MENU_SHARE, 8, "Share transcript")
+        menu.menu.add(0, MENU_GRANT_STORAGE, 9, "Grant file access")
+        menu.menu.add(0, MENU_PASTE, 10, "Paste")
+        menu.menu.add(0, MENU_KEYBOARD, 11, "Keyboard")
+        menu.menu.add(0, MENU_FONT_UP, 12, "Font size +")
+        menu.menu.add(0, MENU_FONT_DOWN, 13, "Font size -")
+        menu.menu.add(0, MENU_DIAGNOSTICS, 14, "Diagnostics")
+        menu.menu.add(0, MENU_ABOUT, 15, "About")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_RESTART_OPENCODE -> {
-                    startRequestedSession(MODE_OPENCODE)
+                    SessionHost.peek()?.active()?.let { active ->
+                        if (active.mode == MODE_OPENCODE) SessionHost.peek()?.close(active.id)
+                    }
+                    SessionHost.request(this, MODE_OPENCODE)
                     true
                 }
-                MENU_LINUX_SHELL -> {
-                    startRequestedSession(MODE_LINUX)
+                MENU_LINUX_SHELL -> { SessionHost.request(this, MODE_LINUX); true }
+                MENU_PYTHON_REPL -> { SessionHost.request(this, MODE_PYTHON); true }
+                MENU_BOOTSTRAP_PYTHON -> { SessionHost.request(this, MODE_BOOTSTRAP); true }
+                MENU_PROCESS_LIST -> { showProcessVisibility(); true }
+                MENU_NEW_SHELL -> { SessionHost.request(this, MODE_SHELL); true }
+                MENU_COMMAND -> { showCommandBar(); true }
+                MENU_CLOSE -> {
+                    SessionHost.peek()?.active()?.let { confirmClose(it.id, it.label) }
                     true
                 }
-                MENU_PYTHON_REPL -> {
-                    startRequestedSession(MODE_PYTHON)
-                    true
-                }
-                MENU_BOOTSTRAP_PYTHON -> {
-                    startRequestedSession(MODE_BOOTSTRAP)
-                    true
-                }
-                MENU_PROCESS_LIST -> {
-                    showProcessVisibility()
-                    true
-                }
-                MENU_NEW_SHELL -> {
-                    startRequestedSession(MODE_SHELL)
-                    true
-                }
-                MENU_GRANT_STORAGE -> {
-                    showStorageAccessDialog()
-                    true
-                }
-                MENU_PASTE -> {
-                    pasteFromClipboard()
-                    true
-                }
-                MENU_KEYBOARD -> {
-                    showKeyboard()
-                    true
-                }
-                MENU_FONT_UP -> {
-                    changeFontSize(1)
-                    true
-                }
-                MENU_FONT_DOWN -> {
-                    changeFontSize(-1)
-                    true
-                }
-                MENU_DIAGNOSTICS -> {
-                    showDiagnostics()
-                    true
-                }
-                MENU_ABOUT -> {
-                    showAbout()
-                    true
-                }
+                MENU_SHARE -> { shareTranscript(); true }
+                MENU_GRANT_STORAGE -> { showStorageAccessDialog(); true }
+                MENU_PASTE -> { pasteFromClipboard(); true }
+                MENU_KEYBOARD -> { showKeyboard(); true }
+                MENU_FONT_UP -> { changeFontSize(1); true }
+                MENU_FONT_DOWN -> { changeFontSize(-1); true }
+                MENU_DIAGNOSTICS -> { showDiagnostics(); true }
+                MENU_ABOUT -> { showAbout(); true }
                 else -> false
             }
         }
         menu.show()
+    }
+
+    private fun showCommandBar() {
+        val input = EditText(this)
+        input.inputType = InputType.TYPE_CLASS_TEXT
+        input.isSingleLine = true
+        input.typeface = Typeface.MONOSPACE
+        input.hint = "sent to the running session"
+        input.setTextColor(getColor(R.color.text_primary))
+        AlertDialog.Builder(this)
+            .setTitle("Send command")
+            .setView(input)
+            .setPositiveButton("Send") { _, _ ->
+                var text = input.text?.toString().orEmpty()
+                if (text.isEmpty()) return@setPositiveButton
+                if (!text.endsWith("\n")) text += "\n"
+                sendText(text)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun shareTranscript() {
+        val host = SessionHost.peek() ?: return
+        val id = host.active()?.id ?: return
+        val text = host.transcript(id).takeLast(100_000)
+        if (text.isBlank()) {
+            Toast.makeText(this, "Nothing to share yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, "Session transcript"))
     }
 
     private fun showProcessVisibility() {
@@ -452,26 +418,26 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         val message = buildString {
             append(ProcessVisibility.adbInstructions())
             append("\n\nRoot available (su): ")
-            append(if (rootAvailable) "yes - enable Root mode on the main screen for chroot ps -A." else "no")
+            append(if (rootAvailable) "yes — enable Root mode on the main screen for chroot ps -A." else "no")
             append("\nrish: ")
             append(rish?.absolutePath ?: "not found")
         }
-        val builder = AlertDialog.Builder(this)
+        val command = if (rish != null) ProcessVisibility.psAllCommand(true) + "\n" else "ps -A\n"
+        AlertDialog.Builder(this)
             .setTitle("Process visibility")
             .setMessage(message)
+            .setPositiveButton(if (rish != null) "Run ps -A via rish" else "Run ps -A") { _, _ ->
+                val host = SessionHost.peek()
+                val shell = host?.sessions()?.firstOrNull { it.mode == MODE_SHELL && it.running }
+                if (host != null && shell != null) {
+                    host.focus(shell.id)
+                    host.write(shell.id, command)
+                } else {
+                    SessionHost.request(this, MODE_SHELL, command)
+                }
+            }
             .setNegativeButton("Close", null)
-        if (rish != null) {
-            builder.setPositiveButton("Run ps -A via rish") { _, _ ->
-                pendingInput = ProcessVisibility.psAllCommand(true) + "\n"
-                startRequestedSession(MODE_SHELL)
-            }
-        } else {
-            builder.setPositiveButton("Open Android shell") { _, _ ->
-                pendingInput = "ps -A\n"
-                startRequestedSession(MODE_SHELL)
-            }
-        }
-        builder.show()
+            .show()
     }
 
     private fun showStorageAccessDialog() {
@@ -481,7 +447,7 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
                 StorageAccess.describe(this) +
                     "\n\nAll-files access lets the Linux environment mount your shared " +
                     "storage at /sdcard so Python, shell scripts and nano can work with " +
-                    "your documents, downloads and projects."
+                    "your documents, downloads and projects. Open a new Linux session after granting it."
             )
             .setPositiveButton("Continue") { _, _ -> StorageAccess.request(this) }
             .setNegativeButton("Cancel", null)
@@ -489,27 +455,28 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     }
 
     private fun changeFontSize(delta: Int) {
-        val next = (fontSize + delta).coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
+        val next = (fontSize + delta).coerceIn(FontScale.MIN, FontScale.MAX)
         if (next == fontSize) return
         fontSize = next
         terminalView.setTextSize(fontSize)
-        getSharedPreferences("terminal_ui", MODE_PRIVATE).edit()
-            .putInt("font_size", fontSize)
-            .apply()
+        getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE).edit().putInt("font_size", fontSize).apply()
     }
 
     private fun showDiagnostics() {
         val env = prepared ?: runCatching { OpenCodeEnvironment.prepare(this) }.getOrNull()
+        prepared = env
+        val host = SessionHost.peek()
         val message = if (env == null) {
             "Environment could not be prepared.\n\nnativeLibraryDir: ${applicationInfo.nativeLibraryDir}\n" +
                 StorageAccess.describe(this)
         } else {
-            Diagnostics.describe(this, env, currentMode, linuxPrepared)
+            Diagnostics.describe(this, env, host?.active()?.mode ?: MODE_OPENCODE)
         }
+        val withSessions = message + "\nsessions: " + (host?.sessions()?.joinToString { "${it.label}:${it.running}" } ?: "service down")
         AlertDialog.Builder(this)
             .setTitle("Diagnostics")
-            .setMessage(message)
-            .setPositiveButton("Copy") { _, _ -> copyToClipboard(message) }
+            .setMessage(withSessions)
+            .setPositiveButton("Copy") { _, _ -> copyToClipboard(withSessions) }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -518,16 +485,15 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         AlertDialog.Builder(this)
             .setTitle("About OpenCode Termux")
             .setMessage(
-                "OpenCode Termux runs the native Android/aarch64 OpenCode binary " +
-                    "inside an embedded Termux-style terminal. The optional Linux environment " +
-                    "uses PRoot with an Alpine rootfs and includes Python 3, pip, bash, nano, git " +
-                    "and curl. It can mount shared storage at /sdcard when all-files access is granted.\n\n" +
-                    "Terminal engine: termux/termux-app terminal-emulator and terminal-view " +
-                    "modules. Native binary: Hope2333/opencode-termux. " +
-                    "OpenCode: anomalyco/opencode. PRoot: termux/proot. " +
-                    "Alpine Linux and packages: alpinelinux.org.\n\n" +
-                    "License: GPL-3.0-only for this application. " +
-                    "Third-party licenses are in NOTICE and third_party/."
+                "OpenCode Termux 2.0 keeps OpenCode, Linux and Android shell sessions " +
+                    "alive in a foreground service after you leave this screen. Pinch to change " +
+                    "the font. Long-press a link to open it. Long-press CTRL or ALT to lock the modifier.\n\n" +
+                    "The Linux environment uses PRoot with Alpine and includes Python 3, pip, bash, " +
+                    "nano, git and curl. Root mode, when su exists, chroots into the same " +
+                    "/home/opencode tree.\n\n" +
+                    "Terminal engine: termux/termux-app. Native binary: Hope2333/opencode-termux. " +
+                    "OpenCode: anomalyco/opencode. PRoot: termux/proot.\n\n" +
+                    "License: GPL-3.0-only. Third-party licenses are in NOTICE and third_party/."
             )
             .setPositiveButton("Close", null)
             .show()
@@ -536,8 +502,8 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun buildExtraKeys() {
         addKey("ESC", "\u001b")
         addKey("TAB", "\t")
-        ctrlButton = addToggle("CTRL") { ctrlDown = !ctrlDown; refreshModifierButtons() }
-        altButton = addToggle("ALT") { altDown = !altDown; refreshModifierButtons() }
+        ctrlButton = addToggle("CTRL", lock = { ctrlLocked }, setLock = { ctrlLocked = it }, read = { ctrlDown }, set = { ctrlDown = it })
+        altButton = addToggle("ALT", lock = { altLocked }, setLock = { altLocked = it }, read = { altDown }, set = { altDown = it })
         addKey("←", "\u001b[D")
         addKey("↑", "\u001b[A")
         addKey("↓", "\u001b[B")
@@ -548,10 +514,13 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         addKey("PGDN", "\u001b[6~")
         addKey("^C", "\u0003")
         addKey("^D", "\u0004")
+        addKey("^Z", "\u001a")
         addKey("|", "|")
         addKey("~", "~")
         addKey("/", "/")
         addKey("-", "-")
+        addKey("\"", "\"")
+        addKey("'", "'")
     }
 
     private fun addKey(label: String, value: String): Button {
@@ -561,11 +530,30 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         return button
     }
 
-    private fun addToggle(label: String, onToggle: () -> Unit): Button {
+    private fun addToggle(
+        label: String,
+        lock: () -> Boolean,
+        setLock: (Boolean) -> Unit,
+        read: () -> Boolean,
+        set: (Boolean) -> Unit
+    ): Button {
         val button = newKeyButton(label)
         button.setOnClickListener {
-            onToggle()
+            if (lock() || read()) {
+                setLock(false)
+                set(false)
+            } else {
+                set(true)
+            }
+            refreshModifierButtons()
             terminalView.requestFocus()
+        }
+        button.setOnLongClickListener {
+            setLock(true)
+            set(true)
+            refreshModifierButtons()
+            Toast.makeText(this, "$label locked. Tap to unlock.", Toast.LENGTH_SHORT).show()
+            true
         }
         keysContainer.addView(button)
         return button
@@ -597,31 +585,30 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun refreshModifierButtons() {
         ctrlButton?.isSelected = ctrlDown
         altButton?.isSelected = altDown
-    }
-
-    private fun modeLabel(mode: String): String {
-        return when (mode) {
-            MODE_LINUX -> "Linux shell"
-            MODE_PYTHON -> "Python"
-            MODE_BOOTSTRAP -> "Python bootstrap"
-            MODE_SHELL -> "Android shell"
-            else -> "OpenCode"
-        }
+        ctrlButton?.text = if (ctrlLocked) "CTRL*" else "CTRL"
+        altButton?.text = if (altLocked) "ALT*" else "ALT"
     }
 
     private fun dp(value: Int): Int {
         return Math.round(
-            TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                value.toFloat(),
-                resources.displayMetrics
-            )
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics)
         )
     }
 
-    // TerminalViewClient
+    private fun openLink(url: String) {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "http" && uri.scheme != "https") return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure { Toast.makeText(this, "No app can open that link", Toast.LENGTH_SHORT).show() }
+    }
 
     override fun onScale(scale: Float): Float {
+        val next = FontScale.apply(fontSize, scale)
+        if (next != fontSize) {
+            fontSize = next
+            terminalView.setTextSize(fontSize)
+            getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE).edit().putInt("font_size", fontSize).apply()
+        }
         return 1f
     }
 
@@ -630,13 +617,9 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     }
 
     override fun shouldBackButtonBeMappedToEscape(): Boolean = false
-
     override fun shouldEnforceCharBasedInput(): Boolean = false
-
     override fun shouldUseCtrlSpaceWorkaround(): Boolean = false
-
     override fun isTerminalViewSelected(): Boolean = true
-
     override fun copyModeChanged(copyMode: Boolean) {}
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent, session: TerminalSession): Boolean {
@@ -652,100 +635,47 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = false
 
-    override fun onLongPress(event: MotionEvent): Boolean = false
+    override fun onLongPress(event: MotionEvent): Boolean {
+        val session = terminalView.currentSession ?: return false
+        val emulator = session.getEmulator() ?: return false
+        val x = terminalView.getCursorX(event.x).coerceAtLeast(0)
+        val y = terminalView.getCursorY(event.y)
+        val word = runCatching { emulator.getScreen().getWordAtLocation(x, y) }.getOrDefault("")
+        val links = LinkFinder.find(word)
+        if (links.isEmpty()) return false
+        if (links.size == 1) {
+            openLink(links[0])
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Open link")
+                .setItems(links.toTypedArray()) { _, which -> openLink(links[which]) }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        return true
+    }
 
     override fun readControlKey(): Boolean = ctrlDown
-
     override fun readAltKey(): Boolean = altDown
-
     override fun readShiftKey(): Boolean = false
-
     override fun readFnKey(): Boolean = false
 
-    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean = false
+    override fun onCodePoint(codePoint: Int, ctrlFromEvent: Boolean, session: TerminalSession): Boolean {
+        if (!ctrlLocked) ctrlDown = false
+        if (!altLocked) altDown = false
+        refreshModifierButtons()
+        return false
+    }
 
     override fun onEmulatorSet() {
         terminalView.setTerminalCursorBlinkerState(true, true)
     }
 
-    override fun logError(tag: String, message: String) {
-        Log.e(TAG, "$tag: $message")
-    }
-
-    override fun logWarn(tag: String, message: String) {
-        Log.w(TAG, "$tag: $message")
-    }
-
-    override fun logInfo(tag: String, message: String) {
-        Log.i(TAG, "$tag: $message")
-    }
-
-    override fun logDebug(tag: String, message: String) {
-        Log.d(TAG, "$tag: $message")
-    }
-
-    override fun logVerbose(tag: String, message: String) {
-        Log.v(TAG, "$tag: $message")
-    }
-
-    override fun logStackTraceWithMessage(tag: String, message: String, e: Exception) {
-        Log.e(TAG, "$tag: $message", e)
-    }
-
-    override fun logStackTrace(tag: String, e: Exception) {
-        Log.e(TAG, tag, e)
-    }
-
-    // TerminalSessionClient
-
-    override fun onTextChanged(changedSession: TerminalSession) {
-        if (changedSession === session) {
-            terminalView.post { terminalView.onScreenUpdated() }
-        }
-    }
-
-    override fun onTitleChanged(changedSession: TerminalSession) {
-        if (changedSession !== session) return
-        val title = changedSession.title
-        ui.post {
-            titleView.text = if (TextUtils.isEmpty(title)) modeLabel(currentMode) else title
-        }
-    }
-
-    override fun onSessionFinished(finishedSession: TerminalSession) {
-        if (finishedSession !== session) return
-        ui.post {
-            val status = finishedSession.exitStatus
-            titleView.text = "${modeLabel(currentMode)} (exited)"
-            showBanner(
-                "Process ended with status $status. Use Menu to restart or open another shell.",
-                keepVisible = false
-            )
-        }
-    }
-
-    override fun onCopyTextToClipboard(changedSession: TerminalSession, text: String) {
-        if (text.isNotEmpty()) {
-            copyToClipboard(text)
-            ui.post {
-                Toast.makeText(this, "Copied selection", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    override fun onPasteTextFromClipboard(changedSession: TerminalSession) {
-        pasteFromClipboard()
-    }
-
-    override fun onBell(changedSession: TerminalSession) {}
-
-    override fun onColorsChanged(changedSession: TerminalSession) {
-        terminalView.postInvalidate()
-    }
-
-    override fun onTerminalCursorStateChange(state: Boolean) {
-        terminalView.setTerminalCursorBlinkerState(true, true)
-    }
-
-    override fun getTerminalCursorStyle(): Int? = null
+    override fun logError(tag: String, message: String) { Log.e(TAG, "$tag: $message") }
+    override fun logWarn(tag: String, message: String) { Log.w(TAG, "$tag: $message") }
+    override fun logInfo(tag: String, message: String) { Log.i(TAG, "$tag: $message") }
+    override fun logDebug(tag: String, message: String) { Log.d(TAG, "$tag: $message") }
+    override fun logVerbose(tag: String, message: String) { Log.v(TAG, "$tag: $message") }
+    override fun logStackTraceWithMessage(tag: String, message: String, e: Exception) { Log.e(TAG, "$tag: $message", e) }
+    override fun logStackTrace(tag: String, e: Exception) { Log.e(TAG, tag, e) }
 }

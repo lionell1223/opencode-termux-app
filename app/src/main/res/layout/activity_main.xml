@@ -106,6 +106,14 @@
             android:layout_height="wrap_content"
             android:text="@string/bootstrap_python" />
 
+        <Button
+            android:id="@+id/button_resume"
+            style="@style/PrimaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/resume_sessions"
+            android:visibility="gone" />
+
         <CheckBox
             android:id="@+id/root_mode_toggle"
             android:layout_width="match_parent"
@@ -125,6 +133,25 @@
             android:lineSpacingExtra="2dp"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
+
+        <CheckBox
+            android:id="@+id/wake_lock_toggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:fontFamily="monospace"
+            android:text="@string/wake_lock"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+
+        <CheckBox
+            android:id="@+id/launch_on_start_toggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="@string/launch_on_start"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="match_parent"

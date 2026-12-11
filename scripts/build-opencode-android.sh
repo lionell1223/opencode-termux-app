@@ -63,7 +63,10 @@ extract_deb() {
     local deb="$1" tmp="$2"
     mkdir -p "$tmp"
     if command -v dpkg-deb >/dev/null 2>&1; then
-        dpkg-deb -x "$deb" "$tmp"
+        # The package records Termux uids. Plain `dpkg-deb -x` asks tar to
+        # chown those ids, and tar exits 2 when the kernel refuses (rootless
+        # containers, some CI sandboxes) even though the files were written.
+        dpkg-deb --fsys-tarfile "$deb" | tar -x --no-same-owner -C "$tmp"
         return
     fi
     command -v ar >/dev/null 2>&1 || die "dpkg-deb or ar is required to extract $deb"

@@ -120,6 +120,11 @@ object LinuxEnvironment {
         writePkgShim(rootfs)
         ensureBindTargets(rootfs)
         val warnings = mutableListOf<String>()
+        try {
+            GuestDns.ensure(rootfs, GuestDns.androidCandidates())
+        } catch (error: Exception) {
+            warnings += "DNS setup failed: ${error.message}. Name lookup inside Linux may not work."
+        }
         val storage = StorageAccess.storageRoot(context)
         if (storage == null) {
             warnings += "File access is not granted, so /sdcard is not mounted. " +
