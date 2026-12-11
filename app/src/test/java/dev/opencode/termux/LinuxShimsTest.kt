@@ -1,5 +1,6 @@
 package dev.opencode.termux
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,15 +14,15 @@ class LinuxShimsTest {
         rootfs = File("/data/user/0/dev.opencode.termux/files/linux/rootfs"),
         tmp = File("/data/user/0/dev.opencode.termux/cache/linux-tmp"),
         storage = File("/storage/emulated/0"),
-        guestCommand = "/usr/bin/python3"
+        guestCommand = listOf("/usr/bin/python3")
     )
 
     @Test
     fun exposesPythonPipPkgAndShell() {
-        listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git").forEach { name ->
+        listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git", "npx").forEach { name ->
             assertTrue("missing shim $name", LinuxShims.COMMANDS.containsKey(name))
         }
-        assertTrue(LinuxShims.COMMANDS.getValue("pip").contains("-m pip"))
+        assertEquals(listOf("/usr/bin/python3", "-m", "pip"), LinuxShims.COMMANDS["pip"])
     }
 
     @Test
@@ -30,7 +31,7 @@ class LinuxShimsTest {
         assertTrue(script.contains("PROOT_LOADER="))
         assertTrue(script.contains("PROOT_TMP_DIR="))
         assertTrue(script.contains("-r \"\$ROOTFS\""))
-        assertTrue(script.contains("/usr/bin/python3 \"\$@\""))
+        assertTrue(script.contains("'/usr/bin/python3' \"\$@\""))
         assertFalse(script.contains("setenforce"))
     }
 
@@ -44,7 +45,21 @@ class LinuxShimsTest {
     @Test
     fun refusesToRunBeforeTheRootfsIsInstalled() {
         assertTrue(script.contains(".opencode-rootfs-version"))
-        assertTrue(script.contains("Open the Linux shell"))
+        assertTrue(script.contains("[ ! -x \"\$ROOTFS/bin/busybox\" ]"))
+        assertTrue(script.contains("Installation may still be running"))
+    }
+
+    @Test
+    fun reportsMissingCommandsInsteadOfRawExecFailures() {
+        assertTrue(script.contains("[ ! -x \"\$ROOTFS/usr/bin/python3\" ]"))
+        assertTrue(script.contains("pkg install python"))
+    }
+
+    @Test
+    fun preservesArgumentsAndSetsCertificates() {
+        assertTrue(script.contains("\"\$@\""))
+        assertTrue(script.contains("SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"))
+        assertTrue(script.contains("mkdir -p \"\$PROOT_TMP_DIR\""))
     }
 
     @Test
@@ -55,9 +70,10 @@ class LinuxShimsTest {
             rootfs = File("/data/my app/rootfs"),
             tmp = File("/data/my app/tmp"),
             storage = null,
-            guestCommand = "/usr/bin/python3"
+            guestCommand = listOf("/usr/bin/python3", "-m", "pip")
         )
         assertTrue(spaced.contains("'/data/my app/libproot.so'"))
         assertTrue(spaced.contains("ROOTFS='/data/my app/rootfs'"))
+        assertTrue(spaced.contains("'/usr/bin/python3' '-m' 'pip'"))
     }
 }

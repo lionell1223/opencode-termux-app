@@ -1,9 +1,14 @@
 package dev.opencode.termux
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.os.StatFs
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 object LinuxEnvironment {
     const val MODE_LINUX = "linux"
@@ -17,7 +22,12 @@ object LinuxEnvironment {
     const val TALLOC_NAME = "libtalloc.so"
     const val SHMEM_NAME = "libandroid-shmem.so"
 
-    private const val ROOTFS_MARKER = ".opencode-rootfs-version"
+    const val ROOTFS_MARKER = ".opencode-rootfs-version"
+    const val ROOTFS_REQUIRED_BYTES = 120L * 1024 * 1024
+    val SANITY_ENTRIES = listOf("bin/sh", "usr/bin/env", "usr/bin/python3", "etc/apk", "etc/ssl/certs")
+    val DEFAULT_DNS = listOf("1.1.1.1", "8.8.8.8")
+
+    private const val TAG = "LinuxEnvironment"
     private const val GUEST_HOME = "/home/opencode"
     private const val GUEST_STORAGE = "/sdcard"
 
@@ -84,16 +94,66 @@ object LinuxEnvironment {
         }
     }
 
-    fun isInstalled(context: Context): Boolean {
-        val marker = File(File(context.filesDir, "linux/rootfs"), ROOTFS_MARKER)
-        return marker.isFile && marker.readText().trim() == ROOTFS_VERSION
+    fun rootfsDir(context: Context): File = File(context.filesDir, "linux/rootfs")
+
+    fun isInstalled(context: Context): Boolean = isInstalled(rootfsDir(context))
+
+    /**
+     * A rootfs is usable only when the version marker matches and the sanity
+     * binaries exist. A marker left behind by an interrupted install is
+     * therefore repaired instead of trusted.
+     */
+    fun isInstalled(rootfs: File, version: String = ROOTFS_VERSION): Boolean {
+        val marker = File(rootfs, ROOTFS_MARKER)
+        if (!marker.isFile || marker.readText().trim() != version) return false
+        return missingSanityEntries(rootfs).isEmpty()
+    }
+
+    fun missingSanityEntries(rootfs: File): List<String> {
+        return SANITY_ENTRIES.filter { entry ->
+            val path = File(rootfs, entry).toPath()
+            !Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+        }
+    }
+
+    fun hasEnoughSpace(availableBytes: Long, requiredBytes: Long = ROOTFS_REQUIRED_BYTES): Boolean {
+        return availableBytes >= requiredBytes
+    }
+
+    fun normalizeDns(value: String?): String? {
+        val raw = value?.trim()?.substringBefore('%') ?: return null
+        if (raw.isEmpty()) return null
+        val ipv4 = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(raw)
+        if (ipv4 != null) {
+            val valid = ipv4.groupValues.drop(1).all { it.toInt() in 0..255 }
+            return if (valid) raw else null
+        }
+        if (raw.contains(':') && Regex("^[0-9a-fA-F:]+$").matches(raw)) return raw
+        return null
+    }
+
+    fun resolvConf(servers: List<String?>): String {
+        val valid = servers.mapNotNull(::normalizeDns).distinct()
+        val finalServers = if (valid.isEmpty()) DEFAULT_DNS else valid
+        return finalServers.joinToString("\n", postfix = "\n") { "nameserver $it" }
+    }
+
+    fun ensureDns(rootfs: File, servers: List<String?>) {
+        val target = File(rootfs, "etc/resolv.conf")
+        if (target.isFile && target.length() > 0) return
+        val parent = target.parentFile
+        if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+            throw IOException("Unable to create directory: ${parent.absolutePath}")
+        }
+        if (Files.isSymbolicLink(target.toPath())) target.delete()
+        target.writeText(resolvConf(servers))
     }
 
     fun status(context: Context): String {
         return if (isInstalled(context)) {
-            "Linux: installed. Python 3, pip, bash, nano, git and curl are available."
+            "Linux: installed. Python 3, pip, bash, apk/pkg, git and curl are available."
         } else {
-            "Linux: included in the APK and installed on first use (about 89 MB extracted)."
+            "Linux: not installed yet. Installation starts automatically and can be retried from the Linux shell."
         }
     }
 
@@ -119,7 +179,12 @@ object LinuxEnvironment {
         val rootfs = ensureRootfs(context, linuxDir, onProgress)
         writePkgShim(rootfs)
         ensureBindTargets(rootfs)
+        ensureDns(rootfs, androidDnsServers(context))
+
         val warnings = mutableListOf<String>()
+        if (!File(rootfs, "etc/apk/repositories").isFile) {
+            warnings += "The rootfs has no /etc/apk/repositories; pkg install will not work."
+        }
         val storage = StorageAccess.storageRoot(context)
         if (storage == null) {
             warnings += "File access is not granted, so /sdcard is not mounted. " +
@@ -135,6 +200,18 @@ object LinuxEnvironment {
             storage = storage,
             warnings = warnings
         )
+    }
+
+    private fun androidDnsServers(context: Context): List<String?> {
+        val servers = mutableListOf<String?>()
+        runCatching {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val network = manager?.activeNetwork
+            manager?.getLinkProperties(network)?.dnsServers?.forEach { address ->
+                servers += address.hostAddress
+            }
+        }.onFailure { Log.w(TAG, "Unable to read DNS servers: ${it.message}") }
+        return servers
     }
 
     fun writePkgShim(rootfs: File) {
@@ -178,9 +255,20 @@ object LinuxEnvironment {
         onProgress: ((String) -> Unit)?
     ): File {
         val rootfs = File(linuxDir, "rootfs")
-        val marker = File(rootfs, ROOTFS_MARKER)
-        if (marker.isFile && marker.readText().trim() == ROOTFS_VERSION) {
-            return rootfs
+        if (isInstalled(rootfs)) return rootfs
+
+        if (rootfs.exists()) {
+            Log.w(TAG, "Existing Linux rootfs is incomplete or has a stale version; reinstalling.")
+            onProgress?.invoke("Repairing the Linux environment...")
+        }
+
+        val available = StatFs(context.filesDir.absolutePath).availableBytes
+        if (!hasEnoughSpace(available)) {
+            throw IOException(
+                "Not enough free space for the Linux environment: " +
+                    "${available / (1024 * 1024)} MB available, " +
+                    "about ${ROOTFS_REQUIRED_BYTES / (1024 * 1024)} MB required."
+            )
         }
 
         val staging = File(linuxDir, "rootfs.new")
@@ -189,21 +277,47 @@ object LinuxEnvironment {
         onProgress?.invoke("Installing the Linux environment (first use only)...")
         try {
             context.assets.open(ROOTFS_ASSET).use { input ->
-                RootfsArchive.extract(input, staging) { count ->
-                    if (count % 500 == 0) {
-                        onProgress?.invoke("Installing the Linux environment ($count files)...")
-                    }
-                }
+                RootfsArchive.extract(
+                    input,
+                    staging,
+                    onProgress = { count ->
+                        if (count % 500 == 0) {
+                            onProgress?.invoke("Installing the Linux environment ($count files)...")
+                        }
+                    },
+                    onWarning = { warning -> Log.w(TAG, warning) }
+                )
             }
+
+            val missing = missingSanityEntries(staging)
+            if (missing.isNotEmpty()) {
+                throw IOException(
+                    "Linux rootfs is incomplete after extraction; missing: ${missing.joinToString()}"
+                )
+            }
+
+            // The marker is written last so a partial extraction is never trusted.
             File(staging, ROOTFS_MARKER).writeText(ROOTFS_VERSION)
-            rootfs.deleteRecursively()
-            if (!staging.renameTo(rootfs)) {
-                throw IOException("Unable to activate the installed Linux environment.")
+
+            val backup = File(linuxDir, "rootfs.old")
+            backup.deleteRecursively()
+            if (rootfs.exists() && !rootfs.renameTo(backup)) {
+                throw IOException("Unable to move the old Linux environment aside.")
             }
+            if (!staging.renameTo(rootfs)) {
+                if (backup.exists()) backup.renameTo(rootfs)
+                throw IOException(
+                    "Unable to activate the Linux environment. " +
+                        "The extracted rootfs was kept at ${staging.absolutePath}."
+                )
+            }
+            backup.deleteRecursively()
         } catch (error: Exception) {
-            staging.deleteRecursively()
+            Log.e(TAG, "Linux environment installation failed", error)
+            if (!File(staging, ROOTFS_MARKER).isFile) staging.deleteRecursively()
             throw error
         }
+        onProgress?.invoke("Linux environment installed.")
         return rootfs
     }
 
