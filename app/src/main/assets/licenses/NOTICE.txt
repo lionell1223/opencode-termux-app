@@ -1,0 +1,108 @@
+OpenCode Termux
+Copyright (C) 2026 OpenCode Termux contributors
+
+This application is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, version 3 of the License only.
+
+This application is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full GPL-3.0 text is in LICENSE.
+
+Third-party components
+======================
+
+1. Termux terminal-emulator and terminal-view
+   Upstream: https://github.com/termux/termux-app
+   Source commit: 5b657c6adf4304e5198951ce815fe0205dcac29c (v0.118.3)
+   License: Apache License 2.0 for the terminal libraries (upstream exception);
+            Termux as a whole is GPL-3.0.
+   License texts: third_party/licenses/Apache-2.0.txt,
+                  third_party/termux-app-LICENSE.md
+
+2. libtermux.so
+   Prebuilt JNI library extracted from official Termux v0.118.3 APK.
+   SHA-256: 41fad4b73caa033dc4b3de113f743efbd0039af6889ae7dd40ecb739fef17242
+   Source: termux/termux-app terminal-emulator/src/main/jni/termux.c.
+   License: Apache License 2.0 (terminal library exception).
+   Provenance: third_party/README.md
+
+3. OpenCode native executable and seccomp shim
+   Upstream application: https://github.com/anomalyco/opencode
+   Android/aarch64 package: https://github.com/Hope2333/opencode-termux
+   Release: Push261128, OpenCode 2.3.2
+   License: MIT
+   License text: third_party/opencode/LICENSE,
+                 third_party/opencode-termux-hope/LICENSE
+   The executable is downloaded at build time and is not part of this source
+   repository. Its exact checksums are in README.md.
+
+4. PRoot runtime
+   Upstream: https://github.com/termux/proot
+   Version: 5.1.107.105
+   Bundled files: libproot.so, libproot-loader.so
+   License: GNU GPL, version 2 or later
+   License text: third_party/licenses/GPL-2.0-or-later.txt
+   Provenance: third_party/proot/README.md
+
+5. talloc runtime library
+   Upstream: https://www.samba.org/ftp/talloc/
+   Version: 2.5.0
+   Bundled file: libtalloc.so
+   License: GNU LGPL, version 3 or later
+   License text: third_party/licenses/LGPL-3.0-or-later.txt
+
+6. libandroid-shmem
+   Upstream: https://github.com/termux/libandroid-shmem
+   Bundled file: libandroid-shmem.so
+   License: BSD 3-Clause
+   License text: third_party/licenses/BSD-3-Clause-libandroid-shmem.txt
+
+7. Alpine Linux environment
+   Upstream: https://alpinelinux.org/
+   Release: Alpine Linux 3.25.0 aarch64 minirootfs
+   Bundled file: app/src/main/assets/linux-rootfs.tar.gz.bin
+   Installed packages: Python 3, pip, bash, nano, git, curl, coreutils,
+                       busybox, musl, OpenSSL, and their dependencies.
+   Licenses: GPL, LGPL, MIT, BSD, Apache-2.0, MPL-2.0, PSF-2.0, Zlib, ISC,
+             X11, 0BSD, bzip2, SQLite blessing and public-domain terms. See
+             third_party/linux-rootfs/PACKAGES.txt for the per-package license
+             expression, Alpine origin, and upstream URL.
+   License texts: third_party/licenses/ and the APK's assets/licenses/,
+                  including GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only,
+                  GPL-3.0-or-later, LGPL-2.1-or-later, LGPL-3.0-or-later,
+                  Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, MPL-2.0,
+                  PSF-2.0, ISC, X11, 0BSD, Zlib, bzip2-1.0.6, curl,
+                  SQLite blessing, and the public-domain notice.
+   The corresponding package sources are available from:
+   - https://gitlab.alpinelinux.org/alpine/aports
+   - https://gitlab.alpinelinux.org/alpine/apk-tools
+   - the upstream URLs listed in the package manifest
+   Python's license is in third_party/licenses/PSF-Python.txt.
+
+8. Apache Commons Compress
+   Upstream: https://commons.apache.org/proper/commons-compress/
+   License: Apache License 2.0
+   License text: third_party/licenses/Apache-2.0.txt
+
+9. AndroidX annotation
+   License: Apache License 2.0
+   License text: third_party/licenses/Apache-2.0.txt
+
+10. OpenCode Termux (guysoft) reference project
+    Upstream: https://github.com/guysoft/opencode-termux
+    License: MIT
+    License text: third_party/opencode-termux-guysoft/LICENSE
+    No source code from this project is bundled; it is credited as a reference.
+
+11. FluxLinux
+    Upstream: https://github.com/zenithblue-oss/fluxlinux
+    License: GPL-3.0
+    No source code from this project is bundled. It is cited as the design
+    reference for the PRoot-based Linux environment.
+
+OpenCode Termux is an independent project and is not affiliated with or
+endorsed by Termux, OpenCode, Hope2333, guysoft, FluxLinux, Alpine Linux, or
+the PRoot and talloc projects.

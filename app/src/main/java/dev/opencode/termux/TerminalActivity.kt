@@ -27,6 +27,8 @@ import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
@@ -35,6 +37,9 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         const val EXTRA_MODE = "mode"
         const val MODE_OPENCODE = "opencode"
         const val MODE_SHELL = "shell"
+        const val MODE_LINUX = LinuxEnvironment.MODE_LINUX
+        const val MODE_PYTHON = LinuxEnvironment.MODE_PYTHON
+        const val MODE_BOOTSTRAP = LinuxEnvironment.MODE_BOOTSTRAP
 
         private const val MENU_RESTART_OPENCODE = 1
         private const val MENU_NEW_SHELL = 2
@@ -44,6 +49,11 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         private const val MENU_FONT_DOWN = 6
         private const val MENU_DIAGNOSTICS = 7
         private const val MENU_ABOUT = 8
+        private const val MENU_LINUX_SHELL = 9
+        private const val MENU_PYTHON_REPL = 10
+        private const val MENU_GRANT_STORAGE = 11
+        private const val MENU_BOOTSTRAP_PYTHON = 12
+        private const val MENU_PROCESS_LIST = 13
 
         private const val MIN_FONT_SIZE = 10
         private const val MAX_FONT_SIZE = 28
@@ -60,9 +70,13 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     private lateinit var sessionManager: SessionManager
     private var prepared: OpenCodeEnvironment.Prepared? = null
+    private var linuxPrepared: LinuxEnvironment.Prepared? = null
     private var session: TerminalSession? = null
     private var currentMode = MODE_OPENCODE
     private var fontSize = DEFAULT_FONT_SIZE
+    private var linuxRequestId = 0
+    private var pendingInput: String? = null
+    private val linuxWorker: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var ctrlDown = false
     private var altDown = false
@@ -111,12 +125,31 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     }
 
     override fun onDestroy() {
+        linuxRequestId++
+        linuxWorker.shutdownNow()
         ui.removeCallbacksAndMessages(null)
         if (isFinishing) {
             session?.finishIfRunning()
             session = null
         }
         super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == StorageAccess.REQUEST_CODE) {
+            val granted = StorageAccess.hasAccess(this)
+            Toast.makeText(
+                this,
+                if (granted) "File access granted. Reopen the Linux shell to mount /sdcard."
+                else "File access was not granted.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     @Deprecated("Deprecated in Android 13")
@@ -131,6 +164,12 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     private fun startRequestedSession(mode: String) {
         currentMode = mode
+        if (mode == MODE_LINUX || mode == MODE_PYTHON || mode == MODE_BOOTSTRAP) {
+            startLinuxSession(mode)
+            return
+        }
+
+        linuxRequestId++
         val env = try {
             OpenCodeEnvironment.prepare(this)
         } catch (error: Exception) {
@@ -172,10 +211,65 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             val shell = sessionManager.startShell(env, this)
             attachSession(shell, "Android shell")
             if (!banner.isNullOrBlank()) {
-                appendBanner(shell, banner)
+                showBanner(banner, keepVisible = true)
             }
         } catch (error: Exception) {
             showFatalError("Unable to start the Android terminal shell", error)
+        }
+    }
+
+    private fun startLinuxSession(mode: String) {
+        val requestId = ++linuxRequestId
+        val label = when (mode) {
+            MODE_PYTHON -> "Python"
+            MODE_BOOTSTRAP -> "Python bootstrap"
+            else -> "Linux shell"
+        }
+        showBanner("Preparing the Linux environment. First use extracts the bundled rootfs.", true)
+        titleView.text = "$label (preparing)"
+        linuxWorker.execute {
+            try {
+                val linux = LinuxEnvironment.prepare(applicationContext) { message ->
+                    ui.post {
+                        if (requestId == linuxRequestId && !isFinishing && !isDestroyed) {
+                            errorBanner.text = message
+                        }
+                    }
+                }
+                ui.post {
+                    if (requestId != linuxRequestId || isFinishing || isDestroyed) return@post
+                    linuxPrepared = linux
+                    try {
+                        val selection = RuntimeManager.select(
+                            applicationContext,
+                            RuntimeManager.isRootModeEnabled(applicationContext)
+                        )
+                        val newSession = sessionManager.startLinux(linux, mode, selection, this)
+                        attachSession(newSession, "$label (${selection.kind.label})")
+                        val warnings = linux.warnings + selection.warnings
+                        if (warnings.isEmpty()) {
+                            errorBanner.visibility = View.GONE
+                            val hint = when (mode) {
+                                MODE_BOOTSTRAP ->
+                                    "Bootstrap running. It installs Python, pip, build tools and the baseline packages."
+                                else ->
+                                    "Linux ready. Try: python3, bash /sdcard/script.sh, nano /sdcard/notes.txt"
+                            }
+                            showBanner(hint, keepVisible = false)
+                        } else {
+                            showBanner(warnings.joinToString(" "), keepVisible = true)
+                        }
+                    } catch (error: Exception) {
+                        showFatalError("Unable to start the Linux environment", error)
+                    }
+                }
+            } catch (error: Exception) {
+                ui.post {
+                    if (requestId == linuxRequestId && !isFinishing && !isDestroyed) {
+                        showFatalError("Unable to prepare the Linux environment", error)
+                    }
+                }
+            }
         }
     }
 
@@ -186,17 +280,15 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         terminalView.requestFocus()
         terminalView.post { terminalView.updateSize() }
         titleView.text = label
-    }
-
-    private fun appendBanner(target: TerminalSession, message: String) {
-        ui.postDelayed({
-            if (session !== target) return@postDelayed
-            val text = "\r\n[OpenCode Termux] " +
-                message.replace("\r\n", "\n").replace("\n", "\r\n") +
-                "\r\n\r\n"
-            val bytes = text.toByteArray(StandardCharsets.UTF_8)
-            target.write(bytes, 0, bytes.size)
-        }, 900)
+        pendingInput?.let { input ->
+            pendingInput = null
+            ui.postDelayed({
+                if (session === newSession && !isFinishing && !isDestroyed) {
+                    val bytes = input.toByteArray(StandardCharsets.UTF_8)
+                    newSession.write(bytes, 0, bytes.size)
+                }
+            }, 400)
+        }
     }
 
     private fun showFatalError(title: String, error: Throwable) {
@@ -267,13 +359,18 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun showMenu() {
         val menu = PopupMenu(this, menuButton)
         menu.menu.add(0, MENU_RESTART_OPENCODE, 0, "Restart OpenCode")
-        menu.menu.add(0, MENU_NEW_SHELL, 1, "Open Android shell")
-        menu.menu.add(0, MENU_PASTE, 2, "Paste")
-        menu.menu.add(0, MENU_KEYBOARD, 3, "Keyboard")
-        menu.menu.add(0, MENU_FONT_UP, 4, "Font size +")
-        menu.menu.add(0, MENU_FONT_DOWN, 5, "Font size -")
-        menu.menu.add(0, MENU_DIAGNOSTICS, 6, "Diagnostics")
-        menu.menu.add(0, MENU_ABOUT, 7, "About")
+        menu.menu.add(0, MENU_LINUX_SHELL, 1, "Open Linux shell (Python/nano)")
+        menu.menu.add(0, MENU_PYTHON_REPL, 2, "Python REPL")
+        menu.menu.add(0, MENU_BOOTSTRAP_PYTHON, 3, "Bootstrap Python")
+        menu.menu.add(0, MENU_PROCESS_LIST, 4, "All processes (ADB/Shizuku)")
+        menu.menu.add(0, MENU_NEW_SHELL, 5, "Open Android shell")
+        menu.menu.add(0, MENU_GRANT_STORAGE, 6, "Grant file access")
+        menu.menu.add(0, MENU_PASTE, 7, "Paste")
+        menu.menu.add(0, MENU_KEYBOARD, 8, "Keyboard")
+        menu.menu.add(0, MENU_FONT_UP, 9, "Font size +")
+        menu.menu.add(0, MENU_FONT_DOWN, 10, "Font size -")
+        menu.menu.add(0, MENU_DIAGNOSTICS, 11, "Diagnostics")
+        menu.menu.add(0, MENU_ABOUT, 12, "About")
 
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -281,8 +378,28 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
                     startRequestedSession(MODE_OPENCODE)
                     true
                 }
+                MENU_LINUX_SHELL -> {
+                    startRequestedSession(MODE_LINUX)
+                    true
+                }
+                MENU_PYTHON_REPL -> {
+                    startRequestedSession(MODE_PYTHON)
+                    true
+                }
+                MENU_BOOTSTRAP_PYTHON -> {
+                    startRequestedSession(MODE_BOOTSTRAP)
+                    true
+                }
+                MENU_PROCESS_LIST -> {
+                    showProcessVisibility()
+                    true
+                }
                 MENU_NEW_SHELL -> {
                     startRequestedSession(MODE_SHELL)
+                    true
+                }
+                MENU_GRANT_STORAGE -> {
+                    showStorageAccessDialog()
                     true
                 }
                 MENU_PASTE -> {
@@ -315,6 +432,48 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         menu.show()
     }
 
+    private fun showProcessVisibility() {
+        val rish = ProcessVisibility.findRish()
+        val rootAvailable = RuntimeManager.isRootAvailable()
+        val message = buildString {
+            append(ProcessVisibility.adbInstructions())
+            append("\n\nRoot available (su): ")
+            append(if (rootAvailable) "yes - enable Root mode on the main screen for chroot ps -A." else "no")
+            append("\nrish: ")
+            append(rish?.absolutePath ?: "not found")
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Process visibility")
+            .setMessage(message)
+            .setNegativeButton("Close", null)
+        if (rish != null) {
+            builder.setPositiveButton("Run ps -A via rish") { _, _ ->
+                pendingInput = ProcessVisibility.psAllCommand(true) + "\n"
+                startRequestedSession(MODE_SHELL)
+            }
+        } else {
+            builder.setPositiveButton("Open Android shell") { _, _ ->
+                pendingInput = "ps -A\n"
+                startRequestedSession(MODE_SHELL)
+            }
+        }
+        builder.show()
+    }
+
+    private fun showStorageAccessDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("File access")
+            .setMessage(
+                StorageAccess.describe(this) +
+                    "\n\nAll-files access lets the Linux environment mount your shared " +
+                    "storage at /sdcard so Python, shell scripts and nano can work with " +
+                    "your documents, downloads and projects."
+            )
+            .setPositiveButton("Continue") { _, _ -> StorageAccess.request(this) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun changeFontSize(delta: Int) {
         val next = (fontSize + delta).coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
         if (next == fontSize) return
@@ -328,9 +487,10 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun showDiagnostics() {
         val env = prepared ?: runCatching { OpenCodeEnvironment.prepare(this) }.getOrNull()
         val message = if (env == null) {
-            "Environment could not be prepared.\n\nnativeLibraryDir: ${applicationInfo.nativeLibraryDir}"
+            "Environment could not be prepared.\n\nnativeLibraryDir: ${applicationInfo.nativeLibraryDir}\n" +
+                StorageAccess.describe(this)
         } else {
-            Diagnostics.describe(this, env, currentMode)
+            Diagnostics.describe(this, env, currentMode, linuxPrepared)
         }
         AlertDialog.Builder(this)
             .setTitle("Diagnostics")
@@ -345,11 +505,13 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             .setTitle("About OpenCode Termux")
             .setMessage(
                 "OpenCode Termux runs the native Android/aarch64 OpenCode binary " +
-                    "inside an embedded Termux-style terminal. No Termux installation, " +
-                    "PRoot, or root is required for the default native path.\n\n" +
+                    "inside an embedded Termux-style terminal. The optional Linux environment " +
+                    "uses PRoot with an Alpine rootfs and includes Python 3, pip, bash, nano, git " +
+                    "and curl. It can mount shared storage at /sdcard when all-files access is granted.\n\n" +
                     "Terminal engine: termux/termux-app terminal-emulator and terminal-view " +
                     "modules. Native binary: Hope2333/opencode-termux. " +
-                    "OpenCode: anomalyco/opencode.\n\n" +
+                    "OpenCode: anomalyco/opencode. PRoot: termux/proot. " +
+                    "Alpine Linux and packages: alpinelinux.org.\n\n" +
                     "License: GPL-3.0-only for this application. " +
                     "Third-party licenses are in NOTICE and third_party/."
             )
@@ -421,6 +583,16 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun refreshModifierButtons() {
         ctrlButton?.isSelected = ctrlDown
         altButton?.isSelected = altDown
+    }
+
+    private fun modeLabel(mode: String): String {
+        return when (mode) {
+            MODE_LINUX -> "Linux shell"
+            MODE_PYTHON -> "Python"
+            MODE_BOOTSTRAP -> "Python bootstrap"
+            MODE_SHELL -> "Android shell"
+            else -> "OpenCode"
+        }
     }
 
     private fun dp(value: Int): Int {
@@ -522,7 +694,7 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         if (changedSession !== session) return
         val title = changedSession.title
         ui.post {
-            titleView.text = if (TextUtils.isEmpty(title)) "OpenCode" else title
+            titleView.text = if (TextUtils.isEmpty(title)) modeLabel(currentMode) else title
         }
     }
 
@@ -530,9 +702,9 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         if (finishedSession !== session) return
         ui.post {
             val status = finishedSession.exitStatus
-            titleView.text = "OpenCode (exited)"
+            titleView.text = "${modeLabel(currentMode)} (exited)"
             showBanner(
-                "Process ended with status $status. Use Menu > Restart OpenCode or Open Android shell.",
+                "Process ended with status $status. Use Menu to restart or open another shell.",
                 keepVisible = false
             )
         }

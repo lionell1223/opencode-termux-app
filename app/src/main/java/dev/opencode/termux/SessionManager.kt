@@ -40,10 +40,52 @@ class SessionManager(private val context: Context) {
             client
         )
     }
+
+    fun startLinux(
+        linux: LinuxEnvironment.Prepared,
+        mode: String,
+        selection: RuntimeSelection,
+        client: TerminalSessionClient
+    ): TerminalSession {
+        if (mode == LinuxEnvironment.MODE_BOOTSTRAP) {
+            LinuxEnvironment.writeBootstrapScript(linux.rootfs)
+        }
+        return when (selection.kind) {
+            RuntimeKind.CHROOT -> {
+                val su = requireNotNull(selection.su) { "Root mode was selected without su." }
+                val backend = ChrootBackend(linux.rootfs, su, linux.storage, mode)
+                TerminalSession(
+                    backend.command(),
+                    backend.workingDirectory(),
+                    backend.arguments(),
+                    linux.environment(),
+                    10_000,
+                    client
+                )
+            }
+            RuntimeKind.PROOT -> {
+                require(linux.proot.isFile) { "PRoot is missing: ${linux.proot.absolutePath}" }
+                val backend = ProotBackend(linux, mode)
+                TerminalSession(
+                    backend.command(),
+                    backend.workingDirectory(),
+                    backend.arguments(),
+                    backend.environment(),
+                    10_000,
+                    client
+                )
+            }
+        }
+    }
 }
 
 object Diagnostics {
-    fun describe(context: Context, env: OpenCodeEnvironment.Prepared, mode: String): String {
+    fun describe(
+        context: Context,
+        env: OpenCodeEnvironment.Prepared,
+        mode: String,
+        linux: LinuxEnvironment.Prepared? = null
+    ): String {
         val binary = env.binary
         val shim = env.shim
         return buildString {
@@ -61,6 +103,17 @@ object Diagnostics {
             appendLine("HOME: ${env.home.absolutePath}")
             appendLine("projects: ${env.projects.absolutePath}")
             appendLine("TMPDIR: ${env.tmp.absolutePath}")
+            appendLine("storage: ${StorageAccess.describe(context)}")
+            appendLine("su available: ${RuntimeManager.isRootAvailable()}")
+            appendLine("root mode enabled: ${RuntimeManager.isRootModeEnabled(context)}")
+            appendLine("rish available: ${ProcessVisibility.findRish() != null}")
+            appendLine("linux installed: ${LinuxEnvironment.isInstalled(context)}")
+            appendLine("linux rootfs: ${File(context.filesDir, "linux/rootfs").absolutePath}")
+            if (linux != null) {
+                appendLine("proot: ${linux.proot.absolutePath}")
+                appendLine("proot loader: ${linux.loader.absolutePath}")
+                appendLine("linux storage: ${linux.storage?.absolutePath ?: "<not mounted>"}")
+            }
             if (env.fatalIssues.isNotEmpty()) {
                 appendLine("fatal issues:")
                 env.fatalIssues.forEach { appendLine("- $it") }

@@ -43,11 +43,38 @@ that are not original to OpenCode Termux.
 - The 348 MB executable is not committed. It is fetched and verified by
   `scripts/build-opencode-android.sh`.
 
+## PRoot runtime
+
+The app bundles the Termux PRoot 5.1.107.105 runtime, Samba talloc 2.5.0 and
+Termux libandroid-shmem as Android native libraries. See
+[`proot/README.md`](proot/README.md) for hashes, modifications, source links and
+licenses.
+
+- PRoot: GPL-2.0-or-later
+- talloc: LGPL-3.0-or-later
+- libandroid-shmem: BSD-3-Clause
+
+License texts are in `licenses/GPL-2.0-or-later.txt`,
+`licenses/LGPL-3.0-or-later.txt` and
+`licenses/BSD-3-Clause-libandroid-shmem.txt`.
+
+## Alpine Linux rootfs
+
+The app bundles an Alpine Linux 3.25.0 aarch64 minirootfs with Python 3, pip,
+bash, nano, git, curl, coreutils and dependencies. See
+[`linux-rootfs/README.md`](linux-rootfs/README.md) and
+[`linux-rootfs/PACKAGES.txt`](linux-rootfs/PACKAGES.txt) for the archive hash,
+package versions, per-package licenses, Alpine origins and upstream sources.
+
+Common license texts are in `licenses/`. Alpine package sources are available
+from `https://gitlab.alpinelinux.org/alpine/aports` and the upstream URLs in the
+package manifest.
+
 ## References consulted but not bundled
 
 - `https://github.com/guysoft/opencode-termux` (MIT): reference for Android
   packaging and build-host experience.
-- `https://github.com/zenithblue-oss/fluxlinux` (GPL-3.0): reference for a
-  possible PRoot fallback. No FluxLinux code or rootfs is distributed here.
+- `https://github.com/zenithblue-oss/fluxlinux` (GPL-3.0): reference for the
+  PRoot-based Linux environment design. No FluxLinux code is distributed here.
 
 `../NOTICE` contains the consolidated attribution notice.

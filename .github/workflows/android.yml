@@ -57,6 +57,10 @@ jobs:
       - name: Fetch and verify native OpenCode payload
         run: bash scripts/build-opencode-android.sh
 
+      # JVM unit tests only: no device, root, PRoot or network-install tests.
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 

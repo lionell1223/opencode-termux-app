@@ -1,0 +1,216 @@
+package dev.opencode.termux
+
+import android.content.Context
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+
+object LinuxEnvironment {
+    const val MODE_LINUX = "linux"
+    const val MODE_PYTHON = "python"
+    const val MODE_BOOTSTRAP = "bootstrap"
+
+    const val ROOTFS_ASSET = "linux-rootfs.tar.gz.bin"
+    const val ROOTFS_VERSION = "1"
+    const val PROOT_NAME = "libproot.so"
+    const val LOADER_NAME = "libproot-loader.so"
+    const val TALLOC_NAME = "libtalloc.so"
+    const val SHMEM_NAME = "libandroid-shmem.so"
+
+    private const val ROOTFS_MARKER = ".opencode-rootfs-version"
+    private const val GUEST_HOME = "/home/opencode"
+    private const val GUEST_STORAGE = "/sdcard"
+
+    data class Prepared(
+        val rootfs: File,
+        val nativeLibraryDir: File,
+        val proot: File,
+        val loader: File,
+        val tmp: File,
+        val storage: File?,
+        val warnings: List<String>
+    ) {
+        fun environment(): Array<String> {
+            return arrayOf(
+                "HOME=$GUEST_HOME",
+                "PATH=/home/opencode/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "SHELL=/bin/bash",
+                "USER=opencode",
+                "LOGNAME=opencode",
+                "TERM=xterm-256color",
+                "COLORTERM=truecolor",
+                "LANG=C.UTF-8",
+                "LC_ALL=C.UTF-8",
+                "TMPDIR=/tmp",
+                "TMP=/tmp",
+                "TEMP=/tmp",
+                "PYTHONUNBUFFERED=1",
+                "PIP_BREAK_SYSTEM_PACKAGES=1",
+                "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt",
+                "PROOT_LOADER=${loader.absolutePath}",
+                "PROOT_TMP_DIR=${tmp.absolutePath}"
+            )
+        }
+
+        fun arguments(mode: String): Array<String> {
+            val args = mutableListOf(
+                "--kill-on-exit",
+                "--link2symlink",
+                "-0",
+                "-r", rootfs.absolutePath,
+                "-w", GUEST_HOME,
+                "-b", "/dev",
+                "-b", "/proc",
+                "-b", "/sys"
+            )
+            storage?.let {
+                args += listOf(
+                    "-b", "${it.absolutePath}:$GUEST_STORAGE",
+                    "-b", "${it.absolutePath}:/mnt/sdcard"
+                )
+            }
+            when (mode) {
+                MODE_PYTHON -> args += "/usr/bin/python3"
+                MODE_BOOTSTRAP -> args += listOf(
+                    "/bin/bash",
+                    "-l",
+                    "-c",
+                    "bash ${PythonBootstrap.GUEST_PATH}"
+                )
+                else -> args += listOf("/bin/bash", "-l")
+            }
+            return args.toTypedArray()
+        }
+    }
+
+    fun isInstalled(context: Context): Boolean {
+        val marker = File(File(context.filesDir, "linux/rootfs"), ROOTFS_MARKER)
+        return marker.isFile && marker.readText().trim() == ROOTFS_VERSION
+    }
+
+    fun status(context: Context): String {
+        return if (isInstalled(context)) {
+            "Linux: installed. Python 3, pip, bash, nano, git and curl are available."
+        } else {
+            "Linux: included in the APK and installed on first use (about 89 MB extracted)."
+        }
+    }
+
+    @Synchronized
+    fun prepare(context: Context, onProgress: ((String) -> Unit)? = null): Prepared {
+        val baseDir = context.filesDir
+        val linuxDir = File(baseDir, "linux")
+        val tmp = File(context.cacheDir, "linux-tmp")
+        ensureDirectory(linuxDir)
+        ensureDirectory(tmp)
+
+        val nativeDir = context.applicationInfo.nativeLibraryDir?.let(::File)
+            ?: throw IOException("nativeLibraryDir is unavailable.")
+        if (!nativeDir.isDirectory) {
+            throw IOException("nativeLibraryDir is not a directory: ${nativeDir.absolutePath}")
+        }
+
+        val proot = requireRuntime(nativeDir, PROOT_NAME)
+        val loader = requireRuntime(nativeDir, LOADER_NAME)
+        requireRuntime(nativeDir, TALLOC_NAME)
+        requireRuntime(nativeDir, SHMEM_NAME)
+
+        val rootfs = ensureRootfs(context, linuxDir, onProgress)
+        val warnings = mutableListOf<String>()
+        val storage = StorageAccess.storageRoot(context)
+        if (storage == null) {
+            warnings += "File access is not granted, so /sdcard is not mounted. " +
+                "Use Menu > Grant file access, then restart the Linux shell."
+        }
+
+        return Prepared(
+            rootfs = rootfs,
+            nativeLibraryDir = nativeDir,
+            proot = proot,
+            loader = loader,
+            tmp = tmp,
+            storage = storage,
+            warnings = warnings
+        )
+    }
+
+    fun writeBootstrapScript(rootfs: File) {
+        val target = File(rootfs, PythonBootstrap.GUEST_PATH.removePrefix("/"))
+        val parent = target.parentFile
+        if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+            throw IOException("Unable to create directory: ${parent.absolutePath}")
+        }
+        target.writeText(PythonBootstrap.SCRIPT)
+        if (!target.setExecutable(true, false) && !target.canExecute()) {
+            throw IOException("Unable to make the bootstrap script executable: ${target.absolutePath}")
+        }
+    }
+
+    private fun ensureRootfs(
+        context: Context,
+        linuxDir: File,
+        onProgress: ((String) -> Unit)?
+    ): File {
+        val rootfs = File(linuxDir, "rootfs")
+        val marker = File(rootfs, ROOTFS_MARKER)
+        if (marker.isFile && marker.readText().trim() == ROOTFS_VERSION) {
+            return rootfs
+        }
+
+        val staging = File(linuxDir, "rootfs.new")
+        staging.deleteRecursively()
+        ensureDirectory(staging)
+        onProgress?.invoke("Installing the Linux environment (first use only)...")
+        try {
+            context.assets.open(ROOTFS_ASSET).use { input ->
+                RootfsArchive.extract(input, staging) { count ->
+                    if (count % 500 == 0) {
+                        onProgress?.invoke("Installing the Linux environment ($count files)...")
+                    }
+                }
+            }
+            File(staging, ROOTFS_MARKER).writeText(ROOTFS_VERSION)
+            rootfs.deleteRecursively()
+            if (!staging.renameTo(rootfs)) {
+                throw IOException("Unable to activate the installed Linux environment.")
+            }
+        } catch (error: Exception) {
+            staging.deleteRecursively()
+            throw error
+        }
+        return rootfs
+    }
+
+    private fun requireRuntime(nativeDir: File, name: String): File {
+        val file = File(nativeDir, name)
+        if (!file.isFile) {
+            throw IOException("Missing Linux runtime component $name in nativeLibraryDir.")
+        }
+        if (!file.canExecute() && !file.setExecutable(true, false) && !file.canExecute()) {
+            throw IOException("Linux runtime component is not executable: ${file.absolutePath}")
+        }
+        if (!hasElfMagic(file)) {
+            throw IOException("Linux runtime component is not an ELF file: ${file.absolutePath}")
+        }
+        return file
+    }
+
+    private fun ensureDirectory(dir: File) {
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+            throw IOException("Unable to create directory: ${dir.absolutePath}")
+        }
+    }
+
+    private fun hasElfMagic(file: File): Boolean {
+        return runCatching {
+            FileInputStream(file).use { input ->
+                val magic = ByteArray(4)
+                input.read(magic) == 4 &&
+                    magic[0] == 0x7f.toByte() &&
+                    magic[1] == 'E'.code.toByte() &&
+                    magic[2] == 'L'.code.toByte() &&
+                    magic[3] == 'F'.code.toByte()
+            }
+        }.getOrDefault(false)
+    }
+}
