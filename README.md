@@ -345,6 +345,32 @@ The Linux path additionally sets `PROOT_LOADER`, `PROOT_TMP_DIR`, guest
 - [Bundled Linux rootfs](third_party/linux-rootfs/README.md)
 - [Bundled PRoot runtime](third_party/proot/README.md)
 
+## Known Issues & Fixes
+
+- **Fresh install reported "Linux rootfs is incomplete after extraction; missing: bin/sh".**
+  Root cause: the bundled Alpine rootfs ships `bin/sh -> /bin/busybox`, an
+  absolute symlink whose target only resolves inside PRoot. The installer and
+  the command shims checked `bin/sh` with `File.exists()` / `[ -x ]` on the
+  Android host, which followed the symlink to a nonexistent `/bin/busybox` and
+  aborted the install. Fixed by checking the regular executable `bin/busybox`
+  for readiness and by testing guest entries with
+  `Files.exists(path, LinkOption.NOFOLLOW_LINKS)` so absolute guest symlinks are
+  accepted at install time.
+- **Rootfs installation was tied to the Activity lifecycle and was cancelled on
+  `onDestroy()`.** Fixed: extraction runs in a process-scoped `LinuxInstaller`
+  executor, state and last error are persisted in
+  `shared_prefs/linux_install`, and a persisted `running` state after a restart
+  is retried.
+- **DNS was not configured inside PRoot**, so `apk update`, `pip install` and
+  `curl` failed after install. Fixed: `prepare()` writes
+  `rootfs/etc/resolv.conf` from Android DNS (`net.dns1`/`net.dns2`) with
+  `1.1.1.1` and `8.8.8.8` fallback, and sets `SSL_CERT_FILE`.
+- **Rootfs extraction rejected absolute symlinks** (for example under
+  `/etc/ssl/certs`) and deleted staging on hard-link ordering issues. Fixed:
+  containment is checked lexically without resolving symlinks, absolute symlink
+  targets are preserved, late hard-link targets are deferred to a second pass,
+  and devices/FIFOs are skipped.
+
 ## Known limitations
 
 - The APK is debug-signed, not a Play Store or production-signed release.
