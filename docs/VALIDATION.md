@@ -46,8 +46,9 @@
   storage binds, `hidepid=0` attempt, mount cleanup, no `setenforce`), the
   Python bootstrap script (`pkg`, `apt` and `apk` paths, curated packages,
   `python3 -m pip`), and the ADB/Shizuku process-listing command.
-- `:app:testDebugUnitTest` passes 20 tests, including the existing rootfs
-  extraction test.
+- `:app:testDebugUnitTest` passes 33 tests, including the existing rootfs
+  extraction test, the PATH-shim/proot invocation, the `pkg`-to-`apk` mapping
+  and the `/proc/net/tcp` port-owner parsing used for stale-server cleanup.
 - Built the 1.2.0 debug APK locally and verified the native payloads, PRoot
   runtime, rootfs and notice assets with `scripts/verify-debug-apk.sh`.
 - `:app:lintDebug` passes.

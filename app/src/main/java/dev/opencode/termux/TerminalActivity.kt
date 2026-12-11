@@ -194,6 +194,20 @@ class TerminalActivity : Activity(), TerminalViewClient, TerminalSessionClient {
                 if (env.warnings.isNotEmpty()) {
                     showBanner(env.warnings.joinToString(" "), keepVisible = false)
                 }
+                val cleanup = OpenCodeService.cleanup()
+                if (cleanup.killedPids.isNotEmpty()) {
+                    showBanner(
+                        "Stopped stale OpenCode server (pid ${cleanup.killedPids.joinToString()}).",
+                        keepVisible = false
+                    )
+                }
+                if (!cleanup.portFree) {
+                    showBanner(
+                        "Port ${OpenCodeService.MANAGED_PORT} is in use by another process. " +
+                            "Close the other OpenCode instance or run: opencode service set port <port>",
+                        keepVisible = true
+                    )
+                }
                 try {
                     val opened = sessionManager.startOpenCode(env, this)
                     attachSession(opened, "OpenCode")

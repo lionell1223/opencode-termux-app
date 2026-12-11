@@ -66,7 +66,8 @@ object LinuxEnvironment {
             storage?.let {
                 args += listOf(
                     "-b", "${it.absolutePath}:$GUEST_STORAGE",
-                    "-b", "${it.absolutePath}:/mnt/sdcard"
+                    "-b", "${it.absolutePath}:/mnt/sdcard",
+                    "-b", "${it.absolutePath}:/storage/emulated/0"
                 )
             }
             when (mode) {
@@ -116,6 +117,8 @@ object LinuxEnvironment {
         requireRuntime(nativeDir, SHMEM_NAME)
 
         val rootfs = ensureRootfs(context, linuxDir, onProgress)
+        writePkgShim(rootfs)
+        ensureBindTargets(rootfs)
         val warnings = mutableListOf<String>()
         val storage = StorageAccess.storageRoot(context)
         if (storage == null) {
@@ -132,6 +135,29 @@ object LinuxEnvironment {
             storage = storage,
             warnings = warnings
         )
+    }
+
+    fun writePkgShim(rootfs: File) {
+        val target = File(rootfs, PkgShim.GUEST_PATH.removePrefix("/"))
+        val parent = target.parentFile
+        if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+            throw IOException("Unable to create directory: ${parent.absolutePath}")
+        }
+        if (!target.isFile || target.readText() != PkgShim.SCRIPT) {
+            target.writeText(PkgShim.SCRIPT)
+        }
+        if (!target.setExecutable(true, false) && !target.canExecute()) {
+            throw IOException("Unable to make the pkg shim executable: ${target.absolutePath}")
+        }
+    }
+
+    private fun ensureBindTargets(rootfs: File) {
+        listOf("sdcard", "mnt/sdcard", "storage/emulated/0").forEach { relative ->
+            val dir = File(rootfs, relative)
+            if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+                throw IOException("Unable to create bind target: ${dir.absolutePath}")
+            }
+        }
     }
 
     fun writeBootstrapScript(rootfs: File) {

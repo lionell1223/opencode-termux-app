@@ -43,6 +43,11 @@ OpenCode release.
 - Uses app-private `HOME`, `TMPDIR`, XDG directories, project directory, and
   environment.
 - Provides an optional Linux shell and a dedicated Python REPL.
+- Exposes Linux commands (`python3`, `pip`, `pkg`, `bash`, `git`, ...) on
+  OpenCode's PATH as PRoot-backed shims, so OpenCode and the AI can use the
+  Linux environment from the normal shell without opening a separate session.
+- Provides a Termux-style `pkg` front-end inside the Linux environment, backed
+  by Alpine's `apk` (a compatibility shim, not the real Termux manager).
 - Includes Python 3.14, pip, bash, nano, git, curl, coreutils and common
   shell tools inside an Alpine Linux 3.25 rootfs.
 - Mounts shared storage at `/sdcard` (and `/mnt/sdcard`) when all-files access
@@ -97,6 +102,11 @@ Or tap **Bootstrap Python + packages**. It detects `pkg`, `apt-get` or `apk`,
 then installs `requests, pycryptodome, cryptography, beautifulsoup4, numpy,
 pandas, python-dotenv` with `python3 -m pip` and verifies the interpreter,
 `Crypto` and `requests` imports.
+
+From the OpenCode shell, the `pkg` shim maps common Termux names to Alpine
+packages, for example `pkg install python` runs `apk add python3` and
+`pkg install python-pip` runs `apk add py3-pip`. Unknown names are passed
+through unchanged.
 
 ## Requirements
 
@@ -356,6 +366,24 @@ The Linux path additionally sets `PROOT_LOADER`, `PROOT_TMP_DIR`, guest
   reports a clear error and never runs `setenforce 0`.
 - `python3 -m venv` may need `python3-venv` (apt) or `py3-pip` (Alpine) before it
   works. The bootstrap installs them where the package manager provides them.
+- PATH shims (`python3`, `pkg`, `bash`, ...) execute through PRoot, so they are
+  slower than native binaries and need the Linux rootfs. The rootfs is extracted
+  in the background on first app start; until then the shims print an
+  instruction instead of running.
+- The `pkg` shim is a best-effort Termux compatibility layer over `apk`. Only a
+  subset of Termux package names are mapped; everything else is passed through.
+
+## Troubleshooting
+
+- **"Managed service port 49374 ... already in use"**: the app stops stale
+  OpenCode servers that it owns before launch. If the message persists, another
+  instance or app holds the port; close it or run
+  `opencode service set port <free-port>` in the terminal.
+- **`python` or `pkg` not found in the OpenCode shell**: wait for the first-run
+  rootfs extraction, or open the Linux shell once. Shims are generated in
+  `$filesDir/bin` and `$filesDir/usr/bin`.
+- **Root mode toggle is greyed out**: `su` was not detected. PRoot still works
+  with simulated root, but cannot bypass `hidepid=2` or change SELinux.
 - Some OEM kernels or app-seccomp configurations may restrict PRoot. The app
   includes an Android shell fallback and diagnostics.
 - The Linux rootfs is extracted from a 31 MB asset and needs about 89 MB. First

@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
@@ -28,6 +29,8 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private var autoLaunchScheduled = false
     private var updatingRootToggle = false
+    private var linuxInstallRequested = false
+    private val installer = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +68,7 @@ class MainActivity : Activity() {
         }
 
         refreshEnvironment()
+        installLinuxInBackground()
 
         if (savedInstanceState == null && !autoLaunchScheduled) {
             autoLaunchScheduled = true
@@ -100,7 +104,24 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null)
+        installer.shutdownNow()
         super.onDestroy()
+    }
+
+    /**
+     * Extracts the bundled rootfs once so the Python/pkg shims on OpenCode's PATH
+     * work immediately. Extraction runs off the UI thread; the Linux shell can
+     * still be opened while it runs (prepare is synchronized).
+     */
+    private fun installLinuxInBackground() {
+        if (linuxInstallRequested || LinuxEnvironment.isInstalled(this)) return
+        linuxInstallRequested = true
+        installer.execute {
+            runCatching { LinuxEnvironment.prepare(applicationContext) }
+            ui.post {
+                if (!isFinishing && !isDestroyed) refreshEnvironment()
+            }
+        }
     }
 
     private fun refreshEnvironment() {

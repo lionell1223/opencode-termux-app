@@ -22,6 +22,7 @@ object OpenCodeEnvironment {
         val tmp: File,
         val run: File,
         val bin: File,
+        val usrBin: File,
         val nativeLibraryDir: File?,
         val binary: File?,
         val shim: File?,
@@ -42,7 +43,7 @@ object OpenCodeEnvironment {
                 "XDG_RUNTIME_DIR=${run.absolutePath}",
                 "TERM=xterm-256color",
                 "COLORTERM=truecolor",
-                "PATH=$nativeDir:${bin.absolutePath}:/system/bin",
+                "PATH=$nativeDir:${bin.absolutePath}:${usrBin.absolutePath}:/system/bin",
                 "LD_LIBRARY_PATH=$nativeDir",
                 "LANG=C.UTF-8",
                 "LC_ALL=C.UTF-8",
@@ -58,6 +59,7 @@ object OpenCodeEnvironment {
         val home = File(filesDir, "home")
         val projects = File(filesDir, "projects")
         val bin = File(filesDir, "bin")
+        val usrBin = File(filesDir, "usr/bin")
         val tmp = File(context.cacheDir, "tmp")
         val run = File(context.cacheDir, "run")
         val config = File(home, ".config")
@@ -65,7 +67,7 @@ object OpenCodeEnvironment {
         val state = File(home, ".local/state")
         val cache = File(home, ".cache")
 
-        listOf(home, projects, bin, tmp, run, config, data, state, cache).forEach { dir ->
+        listOf(home, projects, bin, usrBin, tmp, run, config, data, state, cache).forEach { dir ->
             if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
                 throw IOException("Unable to create required directory: ${dir.absolutePath}")
             }
@@ -111,12 +113,19 @@ object OpenCodeEnvironment {
 
         createOpenCodeSymlink(bin, binary)
 
+        try {
+            LinuxShims.install(context, nativeDir)
+        } catch (error: Exception) {
+            warnings += "Linux command shims could not be installed: ${error.message}"
+        }
+
         return Prepared(
             home = home,
             projects = projects,
             tmp = tmp,
             run = run,
             bin = bin,
+            usrBin = usrBin,
             nativeLibraryDir = nativeDir,
             binary = binary,
             shim = shim,

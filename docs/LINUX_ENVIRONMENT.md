@@ -21,6 +21,27 @@ the app prints an error and never runs `setenforce 0`.
 
 See [PROCESS_VISIBILITY.md](PROCESS_VISIBILITY.md) for ADB/Shizuku instructions.
 
+## Command shims on the Android PATH
+
+OpenCode's shell runs as the Android app, not inside the Linux guest. To make
+Python, pip, pkg and common tools usable there, the app writes small shims to
+`$filesDir/bin` and `$filesDir/usr/bin` (both are on OpenCode's `PATH`). Each
+shim checks that the rootfs is installed and then execs PRoot with the bundled
+loader, `/proc`, `/sys`, `/dev` and shared storage binds, running the real guest
+command. Nothing is emulated at the command level: `python3` is the guest
+Python, and installed packages persist in the rootfs.
+
+The shims include `python`, `python3`, `pip`, `pip3`, `pkg`, `bash`, `git`,
+`nano`, `curl`, `wget`, `openssl`, `sqlite3`, `ssh`, `gcc`, `make`, `cmake`,
+`node`, `npm`, `tar`, `zip`, `unzip`, `vi` and `vim`. A command that is not
+installed in the rootfs fails with the guest "not found" error; install it with
+`pkg install <name>`.
+
+Inside the rootfs, `/home/opencode/.local/bin/pkg` is a Termux-style shim over
+Alpine `apk`. `pkg install python` maps to `apk add python3`, `python-pip` to
+`py3-pip`, `build-essential` to `build-base`, and so on. Unmapped names pass
+through unchanged. It is a convenience layer, not the Termux package manager.
+
 ## Python bootstrap
 
 **Bootstrap Python + packages** (main screen or terminal menu) installs the
