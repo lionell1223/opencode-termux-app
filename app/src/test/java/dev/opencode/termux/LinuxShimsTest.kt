@@ -51,9 +51,9 @@ class LinuxShimsTest {
 
     @Test
     fun scriptContainsProjectsBind() {
-        assertTrue(script.contains("-b '/data/user/0/dev.opencode.termux/files/projects:/data/user/0/dev.opencode.termux/files/projects'"))
-        assertTrue(script.contains("-b '/data/user/0/dev.opencode.termux/files/home:/data/user/0/dev.opencode.termux/files/home'"))
-        assertTrue(script.contains("-b '/data/user/0/dev.opencode.termux/cache:/data/user/0/dev.opencode.termux/cache'"))
+        assertTrue(script.contains("-b '/data/user/0/dev.opencode.termux/files/projects':'/data/user/0/dev.opencode.termux/files/projects'"))
+        assertTrue(script.contains("-b '/data/user/0/dev.opencode.termux/files/home':'/data/user/0/dev.opencode.termux/files/home'"))
+        assertTrue(script.contains("-b '/data/user/0/dev.opencode.termux/cache':'/data/user/0/dev.opencode.termux/cache'"))
     }
 
     @Test
