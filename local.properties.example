@@ -1,0 +1,2 @@
+# Copy to local.properties for local builds. local.properties is gitignored.
+sdk.dir=/opt/android-sdk

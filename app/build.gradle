@@ -1,0 +1,81 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+}
+
+def openCodeBinary = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libopencode.so")
+
+android {
+    namespace "dev.opencode.termux"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "dev.opencode.termux"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        buildConfig false
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += [
+                "**/libopencode.so",
+                "**/libopencode-crhandler.so",
+                "**/libtermux.so"
+            ]
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation project(":terminal-emulator")
+    implementation project(":terminal-view")
+    implementation "androidx.annotation:annotation:1.7.1"
+}
+
+tasks.register("prepareOpenCodeBinary", Exec) {
+    group = "build"
+    description = "Downloads and verifies the pinned native OpenCode aarch64 binary."
+    workingDir rootDir
+    commandLine "bash", "scripts/build-opencode-android.sh"
+    inputs.file rootProject.file("scripts/build-opencode-android.sh")
+    outputs.file openCodeBinary
+}
+
+tasks.named("preBuild").configure {
+    dependsOn tasks.named("prepareOpenCodeBinary")
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenCode Termux</string>
+    <string name="main_title">OpenCode Termux</string>
+    <string name="main_subtitle">A real terminal with native OpenCode for Android arm64.</string>
+    <string name="launch_opencode">Launch OpenCode</string>
+    <string name="launch_shell">Open Android shell</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="about">About</string>
+    <string name="paste">Paste</string>
+    <string name="keyboard">Keys</string>
+    <string name="menu">Menu</string>
+    <string name="environment">Environment</string>
+    <string name="terminal_title">OpenCode</string>
+    <string name="auto_launch_note">The terminal opens automatically on a fresh launch. Use back to return to this screen.</string>
+    <string name="security_note">OpenCode executes from the read-only application native library directory. No root and no Termux app are used.</string>
+</resources>

@@ -1,0 +1,50 @@
+# Local machine configuration and secrets
+local.properties
+.env
+.env.*
+secrets.properties
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+!debug.keystore
+
+# Gradle / Android build output
+.gradle/
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.aar
+*.ap_
+*.dex
+
+# OpenCode payload is downloaded and checksum-verified during the build.
+# It is 348 MB and must not be committed. The tiny shim is generated alongside it.
+app/src/main/jniLibs/arm64-v8a/libopencode.so
+app/src/main/jniLibs/arm64-v8a/libopencode-crhandler.so
+
+# Downloaded upstream packages and extraction caches
+.cache/
+*.deb
+*.part
+
+# IDE / OS noise
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Termux module build leftovers
+terminal-emulator/obj/
+terminal-view/obj/
+
+# Source-build sentinel
+app/src/main/jniLibs/arm64-v8a/.opencode-from-source
+
+# Kotlin daemon diagnostics
+.kotlin/
