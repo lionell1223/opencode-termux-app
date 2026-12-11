@@ -1,5 +1,9 @@
 # OpenCode Termux
 
+[![Android CI](https://github.com/lionell1223/opencode-termux-app/actions/workflows/android.yml/badge.svg)](https://github.com/lionell1223/opencode-termux-app/actions/workflows/android.yml)
+
+Repository: <https://github.com/lionell1223/opencode-termux-app>
+
 OpenCode Termux is an Android app that runs the native Android/aarch64
 [OpenCode](https://github.com/anomalyco/opencode) terminal UI inside an embedded
 Termux-style terminal. The default path does not require the Termux app, PRoot,
@@ -16,6 +20,7 @@ project, not an official Termux or OpenCode release.
   pending, because the build environment cannot install packages through its
   Android package manager. See [docs/VALIDATION.md](docs/VALIDATION.md).
 - CI builds a debug APK for every push to `main` and publishes an artifact.
+  The initial CI build has passed; see the Actions tab.
 - A full OpenCode source build is not part of CI. The default build uses a
   pinned, checksum-verified upstream release package; see
   [docs/BUILDING_OPENCODE.md](docs/BUILDING_OPENCODE.md).

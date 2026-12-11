@@ -41,8 +41,9 @@
   behavior, and OpenCode API/login flow on a device.
 - 16 KB page-size device testing.
 - Android 8.0/8.1 (API 26/27) behavior. The native OpenCode build targets API 28.
-- CI execution. The workflow has not run until the repository is created and
-  pushed.
+- CI execution on the public GitHub repository. The initial `Android CI` run
+  passed and uploaded the debug APK artifact; see
+  `https://github.com/lionell1223/opencode-termux-app/actions`.
 
 ## Acceptance checks for a device run
 
