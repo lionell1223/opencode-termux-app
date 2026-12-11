@@ -24,20 +24,20 @@ See [PROCESS_VISIBILITY.md](PROCESS_VISIBILITY.md) for ADB/Shizuku instructions.
 ## Command shims on the Android PATH
 
 OpenCode's shell runs as the Android app, not inside the Linux guest. To make
-Python, pip, pkg and common tools usable there, the app writes small shims to
-`$filesDir/bin` and `$filesDir/usr/bin` (both are on OpenCode's `PATH`). Each
-shim checks that the rootfs is installed and then execs PRoot with the bundled
-loader, `/proc`, `/sys`, `/dev` and shared storage binds, running the real guest
-command. Nothing is emulated at the command level: `python3` is the guest
-Python, and installed packages persist in the rootfs.
+Python, pip, pkg and common tools usable there, the app creates PATH shims as
+symlinks `$filesDir/bin/<name> -> $nativeLibraryDir/libguestcmd.so`. The
+dispatcher is a native ELF living in `nativeLibraryDir`, which is W^X-safe on
+Android API 29+ (unlike shell scripts in app data). Each shim execs PRoot into
+the bundled rootfs with `/proc`, `/sys`, `/dev`, the app's projects/home/cache
+directories bind-mounted at identical paths, shared storage binds, and a working
+directory derived from `$PWD`. Nothing is emulated at the command level:
+`python3` is the guest Python, and installed packages persist in the rootfs.
 
 The shims include `python`, `python3`, `pip`, `pip3`, `pkg`, `bash`, `git`,
-`nano`, `curl`, `wget`, `openssl`, `sqlite3`, `ssh`, `gcc`, `make`, `cmake`,
-`node`, `npm`, `tar`, `zip`, `unzip`, `vi` and `vim`. Before exec, the shim
-checks that the guest binary exists in the rootfs and, if `/etc/resolv.conf`
-is empty, writes public resolvers. A missing command exits 127 and tells you
-to `pkg install` it. `pkg install node` maps to `nodejs`, `pkg install gcc`
-maps to `build-base`.
+`nano`, `curl`, `wget`, `tar`, `unzip`, `vi`, `gcc`, `make` and `cmake`. Each
+maps to a binary present in the rootfs; none exit 127 for a missing guest binary.
+DNS resolution is configured once at environment preparation time (see
+`GuestDns`), not per-command.
 
 Root mode uses the same guest home (`/home/opencode`) and the same
 `.local/bin` PATH entry as PRoot, and bind-mounts shared storage at `/sdcard`,

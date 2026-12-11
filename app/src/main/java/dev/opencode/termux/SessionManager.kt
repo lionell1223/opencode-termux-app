@@ -22,7 +22,7 @@ class SessionManager(private val context: Context) {
             binary.absolutePath,
             env.projects.absolutePath,
             arrayOf("--standalone"),
-            env.environment(),
+            env.environment(context),
             10_000,
             client
         )
@@ -35,7 +35,7 @@ class SessionManager(private val context: Context) {
             shell.absolutePath,
             env.projects.absolutePath,
             emptyArray(),
-            env.environment(),
+            env.environment(context),
             10_000,
             client
         )

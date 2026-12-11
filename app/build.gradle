@@ -54,7 +54,8 @@ android {
                 "**/libproot.so",
                 "**/libproot-loader.so",
                 "**/libtalloc.so",
-                "**/libandroid-shmem.so"
+                "**/libandroid-shmem.so",
+                "**/libguestcmd.so"
             ]
         }
     }

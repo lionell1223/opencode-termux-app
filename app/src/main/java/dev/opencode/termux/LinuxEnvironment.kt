@@ -16,6 +16,7 @@ object LinuxEnvironment {
     const val LOADER_NAME = "libproot-loader.so"
     const val TALLOC_NAME = "libtalloc.so"
     const val SHMEM_NAME = "libandroid-shmem.so"
+    const val GUESTCMD_NAME = "libguestcmd.so"
 
     private const val ROOTFS_MARKER = ".opencode-rootfs-version"
     private const val GUEST_HOME = "/home/opencode"
@@ -28,7 +29,10 @@ object LinuxEnvironment {
         val loader: File,
         val tmp: File,
         val storage: File?,
-        val warnings: List<String>
+        val warnings: List<String>,
+        val projectsDir: File,
+        val homeDir: File,
+        val cacheDir: File
     ) {
         fun environment(): Array<String> {
             return arrayOf(
@@ -48,20 +52,36 @@ object LinuxEnvironment {
                 "PIP_BREAK_SYSTEM_PACKAGES=1",
                 "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt",
                 "PROOT_LOADER=${loader.absolutePath}",
-                "PROOT_TMP_DIR=${tmp.absolutePath}"
+                "PROOT_TMP_DIR=${tmp.absolutePath}",
+                "OPENCODE_ROOTFS=${rootfs.absolutePath}",
+                "OPENCODE_PROOT=${proot.absolutePath}",
+                "OPENCODE_LOADER=${loader.absolutePath}",
+                "OPENCODE_TMP_DIR=${tmp.absolutePath}",
+                "OPENCODE_PROJECTS=${projectsDir.absolutePath}",
+                "OPENCODE_HOME=${homeDir.absolutePath}",
+                "OPENCODE_CACHE=${cacheDir.absolutePath}"
             )
         }
 
         fun arguments(mode: String): Array<String> {
+            val cwd = File(".").absolutePath
+            val workDir = if (isUnder(cwd, projectsDir) || isUnder(cwd, homeDir) || isUnder(cwd, cacheDir)) {
+                cwd
+            } else {
+                GUEST_HOME
+            }
             val args = mutableListOf(
                 "--kill-on-exit",
                 "--link2symlink",
                 "-0",
                 "-r", rootfs.absolutePath,
-                "-w", GUEST_HOME,
+                "-w", workDir,
                 "-b", "/dev",
                 "-b", "/proc",
-                "-b", "/sys"
+                "-b", "/sys",
+                "-b", "${projectsDir.absolutePath}:${projectsDir.absolutePath}",
+                "-b", "${homeDir.absolutePath}:${homeDir.absolutePath}",
+                "-b", "${cacheDir.absolutePath}:${cacheDir.absolutePath}"
             )
             storage?.let {
                 args += listOf(
@@ -81,6 +101,11 @@ object LinuxEnvironment {
                 else -> args += listOf("/bin/bash", "-l")
             }
             return args.toTypedArray()
+        }
+
+        private fun isUnder(path: String, dir: File): Boolean {
+            val prefix = dir.absolutePath
+            return path.startsWith(prefix + "/") || path == prefix
         }
     }
 
@@ -120,16 +145,23 @@ object LinuxEnvironment {
         writePkgShim(rootfs)
         ensureBindTargets(rootfs)
         val warnings = mutableListOf<String>()
+
+        // BUG 5: repair resolv.conf once during prepare (deduplicated from per-command script)
         try {
             GuestDns.ensure(rootfs, GuestDns.androidCandidates())
         } catch (error: Exception) {
             warnings += "DNS setup failed: ${error.message}. Name lookup inside Linux may not work."
         }
+
         val storage = StorageAccess.storageRoot(context)
         if (storage == null) {
             warnings += "File access is not granted, so /sdcard is not mounted. " +
                 "Use Menu > Grant file access, then restart the Linux shell."
         }
+
+        val projectsDir = File(baseDir, "projects")
+        val homeDir = File(baseDir, "home")
+        val cacheDir = context.cacheDir
 
         return Prepared(
             rootfs = rootfs,
@@ -138,7 +170,10 @@ object LinuxEnvironment {
             loader = loader,
             tmp = tmp,
             storage = storage,
-            warnings = warnings
+            warnings = warnings,
+            projectsDir = projectsDir,
+            homeDir = homeDir,
+            cacheDir = cacheDir
         )
     }
 

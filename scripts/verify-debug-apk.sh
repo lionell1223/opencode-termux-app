@@ -12,6 +12,7 @@ EXPECTED_PROOT_SHA256="${PROOT_SHA256:-b99d6ced96aecf15783a30f4be73bf28addc79737
 EXPECTED_LOADER_SHA256="${PROOT_LOADER_SHA256:-1da54355333cca3fb6ee10e3b82a24df24fb230c99241ce83809bf9e240609b5}"
 EXPECTED_TALLOC_SHA256="${TALLOC_SHA256:-742b438c4d09e276985a61d44164c9de207b6d8cc268f3018cb3001961bcb309}"
 EXPECTED_SHMEM_SHA256="${SHMEM_SHA256:-84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731}"
+EXPECTED_GUESTCMD_SHA256="${GUESTCMD_SHA256:-f8041e5ae86edd09a1fcc72a38163c89d8c4b0c677fdc29060185940f50fffda}"
 EXPECTED_ROOTFS_SHA256="${ROOTFS_SHA256:-171ddbaed7922f95cc79792de64289f77f77e08b4f8d76cc078f32ce3f2d88ea}"
 EXPECTED_ROOTFS_SIZE="${ROOTFS_SIZE:-31679063}"
 
@@ -31,6 +32,7 @@ for required in \
     lib/arm64-v8a/libproot-loader.so \
     lib/arm64-v8a/libtalloc.so \
     lib/arm64-v8a/libandroid-shmem.so \
+    lib/arm64-v8a/libguestcmd.so \
     assets/linux-rootfs.tar.gz.bin \
     assets/licenses/NOTICE.txt \
     assets/licenses/SOURCE.txt \
@@ -86,6 +88,7 @@ check_sha "$tmp/lib/arm64-v8a/libproot.so" "$EXPECTED_PROOT_SHA256" "libproot.so
 check_sha "$tmp/lib/arm64-v8a/libproot-loader.so" "$EXPECTED_LOADER_SHA256" "libproot-loader.so"
 check_sha "$tmp/lib/arm64-v8a/libtalloc.so" "$EXPECTED_TALLOC_SHA256" "libtalloc.so"
 check_sha "$tmp/lib/arm64-v8a/libandroid-shmem.so" "$EXPECTED_SHMEM_SHA256" "libandroid-shmem.so"
+check_sha "$tmp/lib/arm64-v8a/libguestcmd.so" "$EXPECTED_GUESTCMD_SHA256" "libguestcmd.so"
 check_sha "$tmp/assets/linux-rootfs.tar.gz.bin" "$EXPECTED_ROOTFS_SHA256" "linux rootfs"
 
 rootfs_size="$(wc -c < "$tmp/assets/linux-rootfs.tar.gz.bin")"

@@ -47,10 +47,10 @@
   Python bootstrap script (`pkg`, `apt` and `apk` paths, curated packages,
   `python3 -m pip`), and the ADB/Shizuku process-listing command.
 - `:app:testDebugUnitTest` covers rootfs extraction, PATH shims (including the
-  missing-binary and DNS repair lines), the `pkg`-to-`apk` mapping, chroot
-  launch into `/home/opencode`, session-tab focus, pinch-zoom font steps, link
-  extraction, resolv.conf symlink replacement, and the `/proc/net/tcp` port-owner
-  parsing used for stale-server cleanup.
+  missing-binary check), the `pkg`-to-`apk` mapping, chroot launch into
+  `/home/opencode`, session-tab focus, pinch-zoom font steps, link extraction,
+  dynamic `-w` and project binds, and the `/proc/net/tcp` port-owner parsing
+  used for stale-server cleanup.
 - Built the 1.2.0 debug APK locally and verified the native payloads, PRoot
   runtime, rootfs and notice assets with `scripts/verify-debug-apk.sh`.
 - `:app:lintDebug` passes.
@@ -79,6 +79,7 @@
 - Android all-files access UI on Android 11+ and legacy storage permission on
   Android 10 and older.
 - PRoot execution with a real app targetSdk 34 sandbox and its seccomp filter.
+  W^X-safe shims now use a native dispatcher in `nativeLibraryDir` (see BUG 1 fix).
 - 16 KB page-size device testing.
 - Android 8.0/8.1 (API 26/27) behavior. The native OpenCode build targets API 28.
 - Real `su`/chroot root mode, `hidepid=0` remounting and SELinux behavior on a
@@ -100,7 +101,8 @@
 6. Grant all-files access, open the Linux shell, and confirm `/sdcard` is
    readable and writable.
 7. Run `python3 --version`, `pip install --user cowsay`, and a `.sh` script from
-   `/sdcard`.
+   `/sdcard`. Note: `/sdcard` is mounted `noexec`, so run scripts with
+   `sh /sdcard/script.sh`, never `./script.sh` (which returns Permission denied).
 8. Open `nano /sdcard/test.txt`, edit, save, and verify the file from another
    app.
 9. Restart the Linux shell and confirm the rootfs is not re-extracted and the

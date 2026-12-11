@@ -3,13 +3,18 @@ package dev.opencode.termux
 import android.content.Context
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 /**
  * Exposes Linux commands on the Android-side PATH so OpenCode and its shell can
- * use Python, pip, pkg and friends. Each shim execs PRoot into the bundled
- * rootfs; nothing is faked and no root is required.
+ * use Python, pip, pkg and friends. Each shim is a symlink to a native ELF
+ * dispatcher in `nativeLibraryDir` (libguestcmd.so), which execs PRoot into the
+ * bundled rootfs. Shell scripts are not used because Android W^X blocks
+ * execve() of writable files in app data.
  */
 object LinuxShims {
+    private const val DISPATCHER_NAME = "libguestcmd.so"
+
     val COMMANDS = linkedMapOf(
         "python" to "/usr/bin/python3",
         "python3" to "/usr/bin/python3",
@@ -21,60 +26,48 @@ object LinuxShims {
         "nano" to "/usr/bin/nano",
         "curl" to "/usr/bin/curl",
         "wget" to "/usr/bin/wget",
-        "openssl" to "/usr/bin/openssl",
-        "sqlite3" to "/usr/bin/sqlite3",
-        "ssh" to "/usr/bin/ssh",
-        "gcc" to "/usr/bin/gcc",
-        "make" to "/usr/bin/make",
-        "cmake" to "/usr/bin/cmake",
-        "node" to "/usr/bin/node",
-        "npm" to "/usr/bin/npm",
         "tar" to "/bin/tar",
         "unzip" to "/usr/bin/unzip",
-        "zip" to "/usr/bin/zip",
         "vi" to "/usr/bin/vi",
-        "vim" to "/usr/bin/vim"
+        "gcc" to "/usr/bin/gcc",
+        "make" to "/usr/bin/make",
+        "cmake" to "/usr/bin/cmake"
     )
 
     fun install(context: Context, nativeLibraryDir: File?): List<File> {
         if (nativeLibraryDir == null) return emptyList()
-        val proot = File(nativeLibraryDir, LinuxEnvironment.PROOT_NAME)
-        val loader = File(nativeLibraryDir, LinuxEnvironment.LOADER_NAME)
-        if (!proot.isFile || !loader.isFile) return emptyList()
+        val dispatcher = File(nativeLibraryDir, DISPATCHER_NAME)
+        if (!dispatcher.isFile) return emptyList()
 
-        val rootfs = File(context.filesDir, "linux/rootfs")
         val tmp = File(context.cacheDir, "linux-tmp")
         if (!tmp.isDirectory && !tmp.mkdirs() && !tmp.isDirectory) {
             throw IOException("Unable to create directory: ${tmp.absolutePath}")
         }
-        val storage = StorageAccess.storageRoot(context)
-        val dirs = listOf(
-            File(context.filesDir, "bin"),
-            File(context.filesDir, "usr/bin")
-        )
+        val dir = File(context.filesDir, "bin")
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+            throw IOException("Unable to create directory: ${dir.absolutePath}")
+        }
         val written = mutableListOf<File>()
-        dirs.forEach { dir ->
-            if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
-                throw IOException("Unable to create directory: ${dir.absolutePath}")
-            }
-            COMMANDS.forEach { (name, guestCommand) ->
-                val target = File(dir, name)
-                val content = script(
-                    proot = proot,
-                    loader = loader,
-                    rootfs = rootfs,
-                    tmp = tmp,
-                    storage = storage,
-                    guestCommand = guestCommand
-                )
-                if (!target.isFile || target.readText() != content) {
-                    target.writeText(content)
+        COMMANDS.forEach { (name, _) ->
+            val target = File(dir, name)
+            if (target.exists() || Files.isSymbolicLink(target.toPath())) {
+                if (Files.isSymbolicLink(target.toPath())) {
+                    val current = Files.readSymbolicLink(target.toPath())
+                    if (current == dispatcher.toPath()) {
+                        written += target
+                        return@forEach
+                    }
+                    Files.delete(target.toPath())
+                } else {
+                    target.delete()
                 }
-                if (!target.setExecutable(true, false) && !target.canExecute()) {
-                    throw IOException("Unable to make shim executable: ${target.absolutePath}")
-                }
-                written += target
             }
+            try {
+                Files.createSymbolicLink(target.toPath(), dispatcher.toPath())
+            } catch (_: Exception) {
+                // Symlink creation can fail on some filesystems; shim will not be available.
+            }
+            written += target
         }
         return written
     }
@@ -83,22 +76,47 @@ object LinuxShims {
         return guestCommand.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
     }
 
+    /**
+     * Generates the proot invocation shell script for a given guest command.
+     * Kept for documentation/testing; production shims now use the native
+     * dispatcher which performs the same logic.
+     */
     fun script(
         proot: File,
         loader: File,
         rootfs: File,
         tmp: File,
         storage: File?,
-        guestCommand: String
+        guestCommand: String,
+        projectsDir: File? = null,
+        homeDir: File? = null,
+        cacheDir: File? = null
     ): String {
         val binds = buildString {
             append(" -b /dev -b /proc -b /sys")
+            listOf(projectsDir, homeDir, cacheDir).filterIsInstance<File>().forEach { d ->
+                append(" -b ${shellQuote(d.absolutePath)}:${shellQuote(d.absolutePath)}")
+            }
             if (storage != null) {
                 val path = shellQuote(storage.absolutePath)
                 append(" -b $path:/sdcard -b $path:/mnt/sdcard -b $path:/storage/emulated/0")
             }
         }
         val guestExe = guestExecutable(guestCommand)
+        val wdSetup = buildString {
+            appendLine("WD=/home/opencode")
+            val paths = mutableListOf<String>()
+            projectsDir?.let { paths += it.absolutePath }
+            homeDir?.let { paths += it.absolutePath }
+            cacheDir?.let { paths += it.absolutePath }
+            if (paths.isNotEmpty()) {
+                appendLine("case \"\$PWD\" in")
+                paths.forEach { p ->
+                    appendLine("  ${shellQuote(p)}*) WD=\"\$PWD\" ;;")
+                }
+                appendLine("esac")
+            }
+        }
         return buildString {
             appendLine("#!/system/bin/sh")
             appendLine("# Generated by OpenCode Termux. Runs '$guestCommand' inside the Linux rootfs.")
@@ -112,18 +130,12 @@ object LinuxShims {
             appendLine("  echo 'Install it from a Linux shell: pkg install <name>' >&2")
             appendLine("  exit 127")
             appendLine("fi")
-            appendLine("if [ -L \"\$ROOTFS/etc/resolv.conf\" ]; then")
-            appendLine("  rm -f \"\$ROOTFS/etc/resolv.conf\"")
-            appendLine("fi")
-            appendLine("if [ ! -s \"\$ROOTFS/etc/resolv.conf\" ]; then")
-            appendLine("  mkdir -p \"\$ROOTFS/etc\"")
-            appendLine("  printf 'nameserver 1.1.1.1\\nnameserver 8.8.8.8\\n' > \"\$ROOTFS/etc/resolv.conf\"")
-            appendLine("fi")
+            appendLine("$wdSetup")
             appendLine("export PROOT_LOADER=${shellQuote(loader.absolutePath)}")
             appendLine("export PROOT_TMP_DIR=${shellQuote(tmp.absolutePath)}")
             appendLine(
                 "exec ${shellQuote(proot.absolutePath)} --kill-on-exit --link2symlink -0" +
-                    " -r \"\$ROOTFS\" -w /home/opencode$binds" +
+                    " -r \"\$ROOTFS\" -w \"\$WD\"$binds" +
                     " /usr/bin/env -i HOME=/home/opencode" +
                     " PATH=/home/opencode/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" +
                     " TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1" +

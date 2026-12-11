@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 
 class LinuxShimsTest {
 
@@ -14,30 +15,52 @@ class LinuxShimsTest {
         rootfs = File("/data/user/0/dev.opencode.termux/files/linux/rootfs"),
         tmp = File("/data/user/0/dev.opencode.termux/cache/linux-tmp"),
         storage = File("/storage/emulated/0"),
-        guestCommand = "/usr/bin/python3"
+        guestCommand = "/usr/bin/python3",
+        projectsDir = File("/data/user/0/dev.opencode.termux/files/projects"),
+        homeDir = File("/data/user/0/dev.opencode.termux/files/home"),
+        cacheDir = File("/data/user/0/dev.opencode.termux/cache")
     )
 
     @Test
-    fun exposesPythonPipPkgAndShell() {
+    fun exposesCoreCommandsOnly() {
         listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git").forEach { name ->
             assertTrue("missing shim $name", LinuxShims.COMMANDS.containsKey(name))
         }
         assertTrue(LinuxShims.COMMANDS.getValue("pip").contains("-m pip"))
+        // Dead commands removed (BUG 3)
+        listOf("node", "npm", "vim", "ssh", "sqlite3", "openssl", "zip").forEach { name ->
+            assertFalse("dead shim $name should not be in COMMANDS", LinuxShims.COMMANDS.containsKey(name))
+        }
     }
 
     @Test
-    fun runsThroughProotWithTheBundledRootfs() {
+    fun runsThroughProotWithProjectsBindAndDynamicWd() {
         assertTrue(script.contains("libproot.so"))
         assertTrue(script.contains("PROOT_LOADER="))
         assertTrue(script.contains("PROOT_TMP_DIR="))
         assertTrue(script.contains("-r \"\$ROOTFS\""))
         assertTrue(script.contains("/usr/bin/python3 \"\$@\""))
         assertTrue(script.contains("is not in the Linux rootfs"))
-        assertTrue(script.contains("nameserver 1.1.1.1"))
-        assertTrue(script.contains("-L \"\$ROOTFS/etc/resolv.conf\""))
         assertTrue(script.contains("SSL_CERT_FILE="))
         assertFalse(script.contains("setenforce"))
+        // BUG 5: resolv.conf repair moved out of per-command script
+        assertFalse(script.contains("nameserver 1.1.1.1"))
+        assertFalse(script.contains("-L \"\$ROOTFS/etc/resolv.conf\""))
         assertEquals("/usr/bin/python3", LinuxShims.guestExecutable("/usr/bin/python3 -m pip"))
+    }
+
+    @Test
+    fun scriptContainsProjectsBind() {
+        assertTrue(script.contains("-b /data/user/0/dev.opencode.termux/files/projects:/data/user/0/dev.opencode.termux/files/projects"))
+        assertTrue(script.contains("-b /data/user/0/dev.opencode.termux/files/home:/data/user/0/dev.opencode.termux/files/home"))
+        assertTrue(script.contains("-b /data/user/0/dev.opencode.termux/cache:/data/user/0/dev.opencode.termux/cache"))
+    }
+
+    @Test
+    fun scriptContainsDynamicWdCase() {
+        assertTrue(script.contains("WD=/home/opencode"))
+        assertTrue(script.contains("case \"\$PWD\" in"))
+        assertTrue(script.contains("esac"))
     }
 
     @Test
@@ -65,5 +88,18 @@ class LinuxShimsTest {
         )
         assertTrue(spaced.contains("'/data/my app/libproot.so'"))
         assertTrue(spaced.contains("ROOTFS='/data/my app/rootfs'"))
+    }
+
+    @Test
+    fun commandsAreConsistentWithRootfsBinaries() {
+        val rootfs = File("/data/user/0/dev.opencode.termux/files/linux/rootfs")
+        val guestBin = File(rootfs, "usr/bin")
+        val guestSbin = File(rootfs, "bin")
+        LinuxShims.COMMANDS.forEach { (name, guestCommand) ->
+            val exe = LinuxShims.guestExecutable(guestCommand)
+            val guestPath = File(rootfs, exe.removePrefix("/"))
+            assertTrue("command '$name' -> '$exe' not found in rootfs at ${guestPath.absolutePath}",
+                guestPath.isFile || guestPath.isSymbolicLink)
+        }
     }
 }

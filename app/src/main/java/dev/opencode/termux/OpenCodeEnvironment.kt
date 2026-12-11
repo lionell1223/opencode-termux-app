@@ -31,8 +31,15 @@ object OpenCodeEnvironment {
     ) {
         val isReady: Boolean get() = fatalIssues.isEmpty()
 
-        fun environment(): Array<String> {
+        fun environment(context: Context): Array<String> {
             val nativeDir = nativeLibraryDir?.absolutePath ?: ""
+            val filesDir = context.filesDir
+            val cacheDir = context.cacheDir
+            val rootfs = File(filesDir, "linux/rootfs")
+            val proot = File(nativeLibraryDir, LinuxEnvironment.PROOT_NAME)
+            val loader = File(nativeLibraryDir, LinuxEnvironment.LOADER_NAME)
+            val tmpLinux = File(cacheDir, "linux-tmp")
+            val storage = StorageAccess.storageRoot(context)
             return arrayOf(
                 "HOME=${home.absolutePath}",
                 "TMPDIR=${tmp.absolutePath}",
@@ -43,13 +50,23 @@ object OpenCodeEnvironment {
                 "XDG_RUNTIME_DIR=${run.absolutePath}",
                 "TERM=xterm-256color",
                 "COLORTERM=truecolor",
-                "PATH=$nativeDir:${bin.absolutePath}:${usrBin.absolutePath}:/system/bin",
+                // BUG 6: shims live only in $filesDir/bin; $filesDir/usr/bin removed from PATH
+                "PATH=$nativeDir:${bin.absolutePath}:/system/bin",
                 "LD_LIBRARY_PATH=$nativeDir",
                 "LANG=C.UTF-8",
                 "LC_ALL=C.UTF-8",
                 "SHELL=/system/bin/sh",
                 "ANDROID_ROOT=/system",
-                "ANDROID_DATA=/data"
+                "ANDROID_DATA=/data",
+                // BUG 1: proot config for the native guestcmd dispatcher
+                "OPENCODE_ROOTFS=${rootfs.absolutePath}",
+                "OPENCODE_PROOT=${proot.absolutePath}",
+                "OPENCODE_LOADER=${loader.absolutePath}",
+                "OPENCODE_TMP_DIR=${tmpLinux.absolutePath}",
+                "OPENCODE_PROJECTS=${projects.absolutePath}",
+                "OPENCODE_HOME=${home.absolutePath}",
+                "OPENCODE_CACHE=${cacheDir.absolutePath}",
+                "OPENCODE_STORAGE=${storage?.absolutePath ?: ""}"
             )
         }
     }
@@ -68,7 +85,7 @@ object OpenCodeEnvironment {
         val state = File(home, ".local/state")
         val cache = File(home, ".cache")
 
-        listOf(home, projects, bin, usrBin, tmp, run, config, data, state, cache).forEach { dir ->
+        listOf(home, projects, bin, tmp, run, config, data, state, cache).forEach { dir ->
             if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
                 throw IOException("Unable to create required directory: ${dir.absolutePath}")
             }

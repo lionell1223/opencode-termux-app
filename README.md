@@ -158,8 +158,9 @@ nano /sdcard/Download/notes.txt
 ```
 
 The Linux shell starts in `/home/opencode`. The user-writable home is private to
-the app; `/sdcard` is the shared device storage. Python packages install into
-`/home/opencode/.local` by default.
+the app; `/sdcard` is the shared device storage. `/sdcard` is mounted `noexec`,
+so run scripts from it with `sh /sdcard/script.sh`, never `./script.sh`.
+Python packages install into `/home/opencode/.local` by default.
 
 The terminal menu also provides **Python REPL**, **Open Linux shell**, **Open
 Android shell**, **Grant file access**, diagnostics and terminal settings.
@@ -369,11 +370,10 @@ The Linux path additionally sets `PROOT_LOADER`, `PROOT_TMP_DIR`, guest
   reports a clear error and never runs `setenforce 0`.
 - `python3 -m venv` may need `python3-venv` (apt) or `py3-pip` (Alpine) before it
   works. The bootstrap installs them where the package manager provides them.
-- PATH shims (`python3`, `pkg`, `bash`, ...) execute through PRoot, so they are
-  slower than native binaries and need the Linux rootfs. The rootfs is extracted
-  in the background on first process start; until then the shims print an
-  instruction instead of running. A shim whose guest binary is absent exits 127
-  and names the missing path instead of dumping a PRoot exec error.
+- PATH shims (`python3`, `pkg`, `bash`, ...) execute through PRoot via a native
+  dispatcher in `nativeLibraryDir` (W^X-safe on Android API 29+). They need the
+  Linux rootfs, extracted on first launch. Every advertised shim maps to a binary
+  present in the rootfs; none exit 127 for a missing guest binary.
 - The `pkg` shim is a best-effort Termux compatibility layer over `apk`. Only a
   subset of Termux package names are mapped; everything else is passed through.
 
