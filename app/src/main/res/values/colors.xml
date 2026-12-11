@@ -9,7 +9,6 @@
     <color name="text_secondary">#FF9AA7B4</color>
     <color name="warning_background">#FF33260C</color>
     <color name="warning_text">#FFF2CC60</color>
-    <color name="error_text">#FFFF7B72</color>
     <color name="key_background">#FF1B2633</color>
     <color name="key_background_selected">#FF205C3B</color>
     <color name="key_text">#FFE6EDF3</color>

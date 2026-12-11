@@ -19,7 +19,13 @@
   `LD_LIBRARY_PATH` pointing at the payload directory failed to link with
   `library "libopencode-crhandler.so" not found`.
 - Built the complete debug APK locally with Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21,
-  Java 17, compileSdk 34.
+  Java 17, compileSdk 34. Local APK SHA-256:
+  `363dbbb2ca8686d9037081d6b5be376b60c60f03b5ac69db5c667d0513b55251`
+  (125 MB debug APK).
+- Ran `lintDebug` successfully after fixing the API-26-incompatible
+  `windowLightNavigationBar` style item. No lint errors remain; warnings are
+  advisory (orientation restriction, overdraw, RTL margins, icon monochrome tag,
+  and data-extraction rules).
 - Verified the debug APK entries and checksums for:
   - `lib/arm64-v8a/libopencode.so`
   - `lib/arm64-v8a/libopencode-crhandler.so`
