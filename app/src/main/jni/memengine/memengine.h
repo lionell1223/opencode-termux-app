@@ -46,6 +46,7 @@ struct ScanResult {
     uintptr_t address;
     std::string value;   // string form of current value
     std::string region;  // path or [anon]
+    std::vector<uint8_t> raw; // exact bytes for lossless refine comparisons
 };
 
 struct ScanSession {
@@ -82,19 +83,26 @@ int refine_value(int scan_id, const std::string& value, std::string& error);
 int refine_state(int scan_id, ScanMode state, std::string& error);
 
 std::vector<ScanResult> get_results(int scan_id, int limit = 50);
-bool write_value(uintptr_t address, ValueType type, const std::string& value,
+// Returns false when the scan session is unknown (e.g. stale scan-id or
+// session file deleted). Prefer this over get_results() in the CLI so a
+// missing session is reported as an error instead of an empty success.
+bool find_results(int scan_id, int limit, std::vector<ScanResult>& out);
+bool write_value(int pid, uintptr_t address, ValueType type, const std::string& value,
                  std::string& error);
-bool read_value(uintptr_t address, ValueType type, size_t length,
+bool read_value(int pid, uintptr_t address, ValueType type, size_t length,
                 std::string& out, std::string& error);
-bool freeze(uintptr_t address, ValueType type, const std::string& value,
+bool freeze(int pid, uintptr_t address, ValueType type, const std::string& value,
             int interval_ms, std::string& error);
 bool unfreeze(uintptr_t address, std::string& error);
-bool dump(uintptr_t address, size_t length, const std::string& out_path,
+bool dump(int pid, uintptr_t address, size_t length, const std::string& out_path,
           std::string& error);
 
 // Helpers
 ValueType parse_type(const std::string& s);
+bool parse_type_checked(const std::string& s, ValueType& out);
 std::string type_to_string(ValueType t);
 ScanMode parse_state(const std::string& s);
+bool parse_state_checked(const std::string& s, ScanMode& out);
+std::string state_dir();
 
 } // namespace memengine

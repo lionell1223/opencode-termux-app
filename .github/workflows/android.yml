@@ -61,9 +61,18 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      # Memory-agent training: 8/8 few-shot → mem command mapping must pass.
-      - name: Agent training test (memory engine)
-        run: python3 tests/test_agent_training.py
+      # Build the mem CLI for the host so the native code is compiled and the
+      # black-box CLI tests (argument validation, JSON, session persistence,
+      # self-scan) actually run in CI. The Android arm64 build happens below.
+      - name: Build host mem CLI and run CLI tests
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -pthread \
+            -I app/src/main/jni/memengine \
+            -o "$RUNNER_TEMP/mem" \
+            app/src/main/jni/memengine/memengine.cpp \
+            app/src/main/jni/memengine/mem_cli.cpp
+          MEM_BIN="$RUNNER_TEMP/mem" python3 tests/test_mem_cli.py
 
       # libguestcmd.so is a shim dispatcher, not a real library: build it from
       # source so a prebuilt binary can never go stale again.

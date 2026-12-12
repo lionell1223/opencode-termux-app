@@ -1,20 +1,16 @@
 {
-  // OpenCode Termux — memory engine tool registration.
-  // The prebuilt libopencode.so may read project-local config from the
-  // working directory or XDG config. Place this file (or symlink) where
-  // the binary expects tools. See FEATURE.md for upstream limitations.
+  // Repository-root development config. The app installs the agent as
+  // ~/.config/opencode/agents/memory.md and the plugin as
+  // ~/.config/opencode/plugins/mem/index.ts; those are the production paths.
+  // This file only makes the repo itself testable with `opencode` from the
+  // repository root.
   "$schema": "https://opencode.ai/config.json",
-  "tools": {
-    "mem": {
-      "schema": "tools/mem_tool.json",
-      "command": "mem",
-      "description": "GameGuardian-style memory scan / read / write / freeze"
-    }
-  },
+  "plugins": ["./app/src/main/assets/opencode-agent/plugins/mem"],
   "agents": {
     "memory": {
-      "system": "prompts/memory_agent.md",
-      "tools": ["mem"]
+      "description": "GameGuardian-style memory analysis and editing through the mem tool",
+      "mode": "primary",
+      "system": "{file:prompts/memory_agent.md}"
     }
   }
 }
