@@ -195,10 +195,10 @@ object OpenCodeEnvironment {
     }
 
     /**
-     * Installs the memory agent as a V2 Markdown agent and the `mem` tool as a
-     * global plugin. OpenCode V2 discovers `~/.config/opencode/agents/*.md`
-     * and `~/.config/opencode/plugins/` automatically; the old V1 top-level
-     * `tools` object, `agents.<id>.tools` list and tool JSON were never read.
+     * Installs the memory agent as a V2 Markdown agent and the mem tool as a
+     * global plugin. OpenCode V2 discovers agents under .config/opencode/agents
+     * and plugins under .config/opencode/plugins automatically; the old V1
+     * top-level tools object and tool JSON were never read.
      */
     private fun installMemoryAgent(context: Context, home: File, projects: File) {
         val am = context.assets
