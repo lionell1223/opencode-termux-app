@@ -264,7 +264,10 @@ object OpenCodeEnvironment {
             reaSkillOut.writeBytes(reaSkillBytes)
         }
 
-        // REA MCP: host-side ELF npx shim (filesDir/bin/npx → libguestcmd.so → proot → /usr/bin/npx).
+        // REA MCP: host-side ELF shim → proot → guest rea-agents.
+        // CRITICAL: argv must be exactly ["mcp"]. "mcp --toolset core" is classified as
+        // kind:cli by rea-agents (not mcp-stdio) and exits 1. Toolset via env only.
+        // REA MCP: host-side ELF (filesDir/bin/npx → libguestcmd.so → proot → /usr/bin/npx).
         // Android has no system Node. Bare "npx" and scripts under /data both fail.
         // LinuxShims installs the symlink under context.filesDir/bin (NOT home/bin).
         val hostBin = File(home.parentFile ?: home, "bin")
@@ -286,17 +289,17 @@ object OpenCodeEnvironment {
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"") ||
-            !readyText.startsWith("v6-")
+            !readyText.startsWith("v7-")
         if (shouldWriteMcp) {
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — REA MCP via proot rea-agents (preinstalled). v6.\n" +
+                    "  // OpenCode Termux — REA MCP stdio MCP only: rea-agents mcp (no --toolset). v7.\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
                     "  \"mcp\": {\n" +
                     "    \"servers\": {\n" +
                     "      \"rea\": {\n" +
                     "        \"type\": \"local\",\n" +
-                    "        \"command\": [\"$reaShim\", \"mcp\", \"--toolset\", \"core\"],\n" +
+                    "        \"command\": [\"$reaShim\", \"mcp\"],\n" +
                     "        \"enabled\": true,\n" +
                     "        \"timeout\": 180000,\n" +
                     "        \"environment\": {\n" +
@@ -323,7 +326,7 @@ object OpenCodeEnvironment {
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v6-rea-preinstall\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v7-rea-mcp-stdio-only\n")
 
         // Drop stale script launcher that Android cannot exec and that looks for host npx.
         File(home, "bin/rea-mcp.sh").delete()

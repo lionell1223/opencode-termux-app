@@ -252,3 +252,32 @@ time rea-agents mcp --toolset core
 
 v6 managed config runs host `filesDir/bin/rea-agents` → proot → `/usr/bin/rea-agents`
 (no `npx -y` on every connect) and sets `timeout: 180000` (3 minutes).
+
+
+## Root cause: exit code 1 — `mcp --toolset core` is wrong
+
+`rea-agents` classifies CLI entrypoints as:
+
+| argv | kind |
+|------|------|
+| `mcp` | **mcp-stdio** (correct) |
+| `mcp --toolset core` | **cli** (wrong — process exits 1) |
+| `mcp --http` | mcp-http |
+
+OpenCode must launch:
+
+```json
+"command": ["<filesDir>/bin/rea-agents", "mcp"]
+```
+
+Do **not** pass `--toolset`. Provider/toolset is selected by environment and
+defaults, not that flag. After changing config, delete
+`~/.config/opencode/REA_MCP_READY` or install an APK that writes `v7-…`, then
+fully restart the app.
+
+Verify in Linux:
+
+```bash
+rea-agents mcp
+# stdio server — quiet is success; Ctrl+C after 2s
+```

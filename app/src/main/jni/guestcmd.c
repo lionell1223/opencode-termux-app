@@ -327,6 +327,23 @@ int main(int argc, char *argv[]) {
     push_arg(args, &ai, "PIP_BREAK_SYSTEM_PACKAGES=1");
     push_arg(args, &ai, "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt");
     push_arg(args, &ai, "TMPDIR=/tmp");
+    /* Forward REA / analysis env from the host (OpenCode MCP environment block). */
+    {
+        static const char *forward[] = {
+            "GHIDRA_INSTALL_DIR", "JAVA_HOME", "REA_ANALYSIS_PROVIDER",
+            "REA_MCP_CLIENT", "REA_MCP_TOOLSET", "REA_PACKAGE_VERSION",
+            "ANDROID_SDK_ROOT", "ANDROID_HOME", NULL
+        };
+        for (int fi = 0; forward[fi]; fi++) {
+            const char *val = getenv(forward[fi]);
+            if (!val || !val[0]) continue;
+            char kv[PATH_MAX];
+            if ((size_t)snprintf(kv, sizeof(kv), "%s=%s", forward[fi], val) >= sizeof(kv))
+                continue;
+            push_arg(args, &ai, kv);
+        }
+    }
+
     if (loader && loader[0]) {
         char l[PATH_MAX];
         snprintf(l, sizeof(l), "PROOT_LOADER=%s", loader);
