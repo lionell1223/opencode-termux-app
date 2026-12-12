@@ -124,11 +124,30 @@ object LinuxEnvironment {
 
     @Synchronized
     fun prepare(context: Context, onProgress: ((String) -> Unit)? = null): Prepared {
+        // VM / emulator gate: this APK ships arm64-v8a only.
+        val abis = android.os.Build.SUPPORTED_ABIS.joinToString()
+        if (!android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "arm64" }) {
+            throw IOException(
+                "Bootstrap failed: this build is arm64-only. Current ABIs=[$abis]. " +
+                    "Use an arm64 system image (Google APIs ARM 64), not an x86_64 AVD without ARM translation."
+            )
+        }
+
         val baseDir = context.filesDir
         val linuxDir = File(baseDir, "linux")
         val tmp = File(context.cacheDir, "linux-tmp")
         ensureDirectory(linuxDir)
         ensureDirectory(tmp)
+
+        // Rootfs extract needs ~120 MB free; leave headroom for OpenCode payload.
+        val freeBytes = baseDir.usableSpace
+        val needBytes = 200L * 1024L * 1024L
+        if (freeBytes >= 0 && freeBytes < needBytes) {
+            throw IOException(
+                "Bootstrap failed: not enough free storage (${freeBytes / (1024 * 1024)} MB free, need ~200 MB). " +
+                    "Free space on the emulated device or wipe the app data and retry."
+            )
+        }
 
         val nativeDir = context.applicationInfo.nativeLibraryDir?.let(::File)
             ?: throw IOException("nativeLibraryDir is unavailable.")
@@ -136,8 +155,23 @@ object LinuxEnvironment {
             throw IOException("nativeLibraryDir is not a directory: ${nativeDir.absolutePath}")
         }
 
-        val proot = requireRuntime(nativeDir, PROOT_NAME)
-        val loader = requireRuntime(nativeDir, LOADER_NAME)
+        val proot = try {
+            requireRuntime(nativeDir, PROOT_NAME)
+        } catch (e: IOException) {
+            throw IOException(
+                "Bootstrap failed: missing $PROOT_NAME under ${nativeDir.absolutePath} (ABIs=[$abis]). " +
+                    "Wrong-ABI install or corrupted APK. ${e.message}",
+                e
+            )
+        }
+        val loader = try {
+            requireRuntime(nativeDir, LOADER_NAME)
+        } catch (e: IOException) {
+            throw IOException(
+                "Bootstrap failed: missing $LOADER_NAME. Emulators need the bundled proot-loader. ${e.message}",
+                e
+            )
+        }
         requireRuntime(nativeDir, TALLOC_NAME)
         requireRuntime(nativeDir, SHMEM_NAME)
 
@@ -242,7 +276,12 @@ object LinuxEnvironment {
             }
         } catch (error: Exception) {
             staging.deleteRecursively()
-            throw error
+            throw IOException(
+                "Bootstrap failed while extracting the Linux rootfs: ${error.message}. " +
+                    "On VMs this is usually low disk, killed process, or interrupted install. " +
+                    "Clear app storage and retry.",
+                error
+            )
         }
         return rootfs
     }

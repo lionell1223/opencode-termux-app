@@ -37,14 +37,15 @@ Add a GameGuardian-style memory scanner/editor to OpenCode Termux, driven by the
 | Training test (8/8) | `tests/test_agent_training.py` | Done |
 | Docs | `docs/MEMORY_ENGINE.md` | Done |
 | UI toggle Root vs Virtual | — | Stub only (see blockers) |
-| VirtualApp / NewBlackbox integration | — | Not in this pass |
+| VirtualApp / NewBlackbox integration | — | Not required for basic virtual mode |
+| Virtual attach (non-ptrace process_vm) | `mem attach --mode virtual` | Implemented — works when PID maps/mem readable |
 | Full KittyMemoryMgr link (Keystone, ELF scanners) | — | Vendored; not yet compiled into libmemengine |
 | opencode.jsonc wire-up | — | Partial — see below |
 
 ## Honest limitations / blockers
 
 1. **Virtual space**  
-   Full VirtualApp (or maintained fork NewBlackbox / SpaceCore) is a multi-thousand-line Android virtualization stack. Integrating it correctly (ActivityThread host, package install into virtual space, same-UID memory access) is a dedicated project. This branch exposes `--mode virtual` and returns a clear error string pointing at FEATURE.md. UI toggle is not yet present in MainActivity.
+   `--mode virtual` uses the same process_vm / `/proc/pid/mem` path as root but **skips ptrace**. It works when the target PID's maps are readable (same-UID container, some emulators, or relaxed process visibility). Full VirtualApp in-process hosting is still a future upgrade for true non-root cross-UID games.
 
 2. **KittyMemoryEx full link**  
    KittyMemoryEx pulls Keystone and a large set of translation units. The first cut reimplements the core syscall path (same design as Kitty's `EK_MEM_OP_SYSCALL` + IO) so the NDK build stays simple and CI stays green. Progressive replacement: swap `read_mem`/`write_mem` and scanners for `KittyMemoryMgr` once the NDK CMake path is validated on-device.
