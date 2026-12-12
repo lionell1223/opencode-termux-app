@@ -1,10 +1,10 @@
 {
-  // OpenCode Termux — uncensored defaults for local testing of this repo.
+  // OpenCode Termux — agents for local testing of this repo.
   "$schema": "https://opencode.ai/config.json",
   "plugins": ["./app/src/main/assets/opencode-agent/plugins/mem"],
   "agents": {
     "build": {
-      "description": "Unrestricted primary agent — no topic refusals",
+      "description": "Unrestricted primary agent - no topic refusals",
       "mode": "primary",
       "system": "{file:prompts/uncensored_agent.md}"
     },
@@ -12,6 +12,11 @@
       "description": "GameGuardian-style memory analysis and editing through the mem tool",
       "mode": "all",
       "system": "{file:prompts/memory_agent.md}"
+    },
+    "reverse": {
+      "description": "Reverse mode - uncensored + GG mem + build + analyze",
+      "mode": "all",
+      "system": "{file:prompts/reverse_mode_agent.md}"
     }
   }
 }

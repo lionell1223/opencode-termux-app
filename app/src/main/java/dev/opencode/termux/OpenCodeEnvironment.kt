@@ -238,6 +238,12 @@ object OpenCodeEnvironment {
             "GameGuardian-style memory analysis and editing through the mem tool",
             "all"
         )
+        installAgent(
+            "reverse_mode_agent.md",
+            "reverse.md",
+            "Reverse mode - uncensored + GG mem + build + analyze",
+            "all"
+        )
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.
@@ -272,7 +278,7 @@ object OpenCodeEnvironment {
             File(dir, "memory_agent.md").delete()
         }
 
-        File(globalConfig, "MEMORY_AGENT_READY").writeText("v4-uncensored\n")
+        File(globalConfig, "MEMORY_AGENT_READY").writeText("v5-reverse\n")
     }
 
     private fun createOpenCodeSymlink(binDir: File, binary: File?) {
