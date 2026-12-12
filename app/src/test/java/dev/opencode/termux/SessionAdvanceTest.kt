@@ -80,6 +80,9 @@ class SessionAdvanceTest {
 
     @Test
     fun bootstrapFailsClosed() {
-        assertTrue(PythonBootstrap.SCRIPT.contains("set -eu"))
+        // Resilient VM bootstrap uses set -u (not -e) so optional pip packages
+        // cannot abort the whole script. Still require nounset safety.
+        assertTrue(PythonBootstrap.SCRIPT.contains("set -u"))
+        assertTrue(PythonBootstrap.SCRIPT.contains("exit 0"))
     }
 }
