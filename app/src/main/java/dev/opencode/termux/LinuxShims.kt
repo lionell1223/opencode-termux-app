@@ -31,7 +31,11 @@ object LinuxShims {
         "vi" to "/usr/bin/vi",
         "gcc" to "/usr/bin/gcc",
         "make" to "/usr/bin/make",
-        "cmake" to "/usr/bin/cmake"
+        "cmake" to "/usr/bin/cmake",
+        "node" to "/usr/bin/node",
+        "nodejs" to "/usr/bin/node",
+        "npm" to "/usr/bin/npm",
+        "npx" to "/usr/bin/npx"
     )
 
     fun install(context: Context, nativeLibraryDir: File?): List<File> {

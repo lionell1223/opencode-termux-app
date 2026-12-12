@@ -48,6 +48,10 @@ static const struct { const char *name; const char *cmd; } COMMANDS[] = {
     {"gcc",       "/usr/bin/gcc"},
     {"make",      "/usr/bin/make"},
     {"cmake",     "/usr/bin/cmake"},
+    {"node",      "/usr/bin/node"},
+    {"nodejs",    "/usr/bin/node"},
+    {"npm",       "/usr/bin/npm"},
+    {"npx",       "/usr/bin/npx"},
     {NULL,        NULL}
 };
 

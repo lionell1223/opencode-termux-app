@@ -96,7 +96,7 @@ object LinuxEnvironment {
                     "/bin/bash",
                     "-l",
                     "-c",
-                    "bash ${PythonBootstrap.GUEST_PATH}"
+                    "bash ${PythonBootstrap.GUEST_PATH}; bash ${NodeBootstrap.GUEST_PATH}"
                 )
                 else -> args += listOf("/bin/bash", "-l")
             }
@@ -116,7 +116,7 @@ object LinuxEnvironment {
 
     fun status(context: Context): String {
         return if (isInstalled(context)) {
-            "Linux: installed. Python 3, pip, bash, nano, git and curl are available."
+            "Linux: installed. Python, Node/npm (via bootstrap), bash, nano, git and curl are available."
         } else {
             "Linux: included in the APK and installed on first use (about 89 MB extracted)."
         }
@@ -235,14 +235,19 @@ object LinuxEnvironment {
     }
 
     fun writeBootstrapScript(rootfs: File) {
-        val target = File(rootfs, PythonBootstrap.GUEST_PATH.removePrefix("/"))
-        val parent = target.parentFile
-        if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
-            throw IOException("Unable to create directory: ${parent.absolutePath}")
-        }
-        target.writeText(PythonBootstrap.SCRIPT)
-        if (!target.setExecutable(true, false) && !target.canExecute()) {
-            throw IOException("Unable to make the bootstrap script executable: ${target.absolutePath}")
+        for ((path, script) in listOf(
+            PythonBootstrap.GUEST_PATH to PythonBootstrap.SCRIPT,
+            NodeBootstrap.GUEST_PATH to NodeBootstrap.SCRIPT
+        )) {
+            val target = File(rootfs, path.removePrefix("/"))
+            val parent = target.parentFile
+            if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+                throw IOException("Unable to create directory: ${parent.absolutePath}")
+            }
+            target.writeText(script)
+            if (!target.setExecutable(true, false) && !target.canExecute()) {
+                throw IOException("Unable to make the bootstrap script executable: ${target.absolutePath}")
+            }
         }
     }
 

@@ -277,43 +277,34 @@ object OpenCodeEnvironment {
         }
         reaMcpOut.setExecutable(true, false)
 
-        // Shape B (mcp.servers). Never exec the .sh file directly on Android
-        // (/data often rejects +x exec → Permission denied). Always: sh path.
-        val shellCmd =
-            "export PATH=\"/usr/local/bin:/usr/bin:/bin:\$PREFIX/bin:\$HOME/.local/bin:\$HOME/bin:\$PATH\"; " +
-                "if [ -n \"\$REA_NPX\" ] && [ -x \"\$REA_NPX\" ]; then exec \"\$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; " +
-                "if [ -f \"\$HOME/bin/rea-mcp.sh\" ]; then exec /bin/sh \"\$HOME/bin/rea-mcp.sh\"; fi; " +
-                "NPX=\$(command -v npx || true); " +
-                "if [ -z \"\$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; " +
-                "exec \"\$NPX\" -y rea-agents@latest mcp --toolset core"
+        // Shape B MCP: run host-side npx shim (libguestcmd → proot → /usr/bin/npx).
+        // Do not rely on bare "npx" PATH or a +x script under /data (W^X / Permission denied).
+        val npxShim = File(home, "bin/npx").absolutePath
         val managedJsonc = File(globalConfig, "opencode.jsonc")
         val existingJsonc = runCatching { managedJsonc.readText() }.getOrDefault("")
         val readyMarker = File(globalConfig, "REA_MCP_READY")
         val readyText = runCatching { readyMarker.readText() }.getOrDefault("")
-        // Force rewrite when prior builds left a direct-exec script line or old marker.
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"") ||
-            !readyText.startsWith("v3-")
+            !readyText.startsWith("v4-")
         if (shouldWriteMcp) {
-            val escaped = shellCmd.replace("\\", "\\\\").replace("\"", "\\\"")
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — managed agents + REA MCP (Shape B, sh-not-exec).\n" +
+                    "  // OpenCode Termux — REA MCP via host npx shim (proot). v4.\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
                     "  \"mcp\": {\n" +
                     "    \"servers\": {\n" +
                     "      \"rea\": {\n" +
                     "        \"type\": \"local\",\n" +
-                    "        \"command\": [\"/bin/sh\", \"-c\", \"$escaped\"],\n" +
+                    "        \"command\": [\"$npxShim\", \"-y\", \"rea-agents@latest\", \"mcp\", \"--toolset\", \"core\"],\n" +
                     "        \"enabled\": true,\n" +
                     "        \"environment\": {\n" +
                     "          \"GHIDRA_INSTALL_DIR\": \"/opt/ghidra17/ghidra_11.1.2_PUBLIC\",\n" +
                     "          \"JAVA_HOME\": \"/usr/lib/jvm/java-17-openjdk\",\n" +
                     "          \"REA_MCP_CLIENT\": \"opencode\",\n" +
                     "          \"REA_MCP_TOOLSET\": \"core\",\n" +
-                    "          \"REA_ANALYSIS_PROVIDER\": \"ghidra\",\n" +
-                    "          \"PATH\": \"/usr/local/bin:/usr/bin:/bin:/data/data/com.termux/files/usr/bin\"\n" +
+                    "          \"REA_ANALYSIS_PROVIDER\": \"ghidra\"\n" +
                     "        }\n" +
                     "      }\n" +
                     "    }\n" +
@@ -321,7 +312,7 @@ object OpenCodeEnvironment {
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v3-rea-sh-not-exec\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v4-rea-npx-shim\n")
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.

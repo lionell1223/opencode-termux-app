@@ -180,3 +180,32 @@ Current managed config does that. Force a rewrite by deleting
 `~/.config/opencode/REA_MCP_READY` and reopening OpenCode, or replace the
 `command` `-c` string so it uses `exec /bin/sh "$HOME/bin/rea-mcp.sh"` (or
 drops the script and runs `npx` inline).
+
+
+## Node.js on Android (required for MCP)
+
+OpenCode spawns MCP **outside** an interactive PRoot prompt. Bare `npx` is not
+on that PATH. This app exposes `node` / `npm` / `npx` as **host shims** under
+`$filesDir/bin/` that enter the Linux rootfs via `libguestcmd.so` (same pattern
+as `python`).
+
+1. Open **Linux shell** once so the rootfs exists.
+2. Run bootstrap (or install packages):
+   ```bash
+   bash /home/opencode/.opencode/bootstrap-node.sh
+   # or:  apk add nodejs npm
+   ```
+3. Confirm from the **OpenCode / Android side** (not only inside Linux):
+   ```bash
+   $filesDir/bin/npx --version
+   # or the app-private path:
+   # /data/user/0/dev.opencode.termux/files/bin/npx --version
+   ```
+4. Managed config (`REA_MCP_READY` v4) sets:
+   ```json
+   "command": ["<filesDir>/bin/npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"]
+   ```
+5. Restart OpenCode → `opencode mcp debug rea`.
+
+If `npx` shim exits 127 with “not in the Linux rootfs”, Node is still missing
+in Alpine — run the bootstrap above.
