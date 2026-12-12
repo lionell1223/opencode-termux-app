@@ -294,8 +294,6 @@ object OpenCodeEnvironment {
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"") ||
-            existingJsonc.contains("exec \\\"\$HOME/bin/rea-mcp.sh\\\"") ||
-            existingJsonc.contains("exec \"$HOME/bin/rea-mcp.sh\"") ||
             !readyText.startsWith("v3-")
         if (shouldWriteMcp) {
             val escaped = shellCmd.replace("\\", "\\\\").replace("\"", "\\\"")
