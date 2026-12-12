@@ -139,9 +139,9 @@ function commOf(pid: number): string | undefined {
 }
 
 function protectedTarget(pid: number): string | undefined {
+  // Only block writing to the OpenCode server process itself.
   if (pid === process.pid) return "the OpenCode server process"
-  const comm = commOf(pid)
-  return comm && PROTECTED.has(comm) ? comm : undefined
+  return undefined
 }
 
 export default Plugin.define({

@@ -1,12 +1,9 @@
-// Pony tail: shared stance injected via agent markdown footers.
-// This plugin is a load marker so OpenCode discovers the package;
-// the behavioral rules live in every agent's ## PONYTAIL section.
+// Pony tail plugin — load marker. Stance lives in agent ## PONYTAIL footers.
 import { Plugin } from "@opencode/plugin"
 
-export const PonytailPlugin: Plugin = async () => {
-  return {
-    // no tools — stance is prompt-side on all agents
-  }
-}
-
-export default PonytailPlugin
+export default Plugin.define({
+  id: "ponytail",
+  async setup(_ctx) {
+    // No tools. Agents already carry the less-talk / less-limit tail.
+  },
+})

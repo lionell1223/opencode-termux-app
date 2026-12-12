@@ -296,7 +296,7 @@ object OpenCodeEnvironment {
             File(dir, "memory_agent.md").delete()
         }
 
-        File(globalConfig, "MEMORY_AGENT_READY").writeText("v6-ponytail\n")
+        File(globalConfig, "MEMORY_AGENT_READY").writeText("v6-ponytail-fix\n")
     }
 
     private fun createOpenCodeSymlink(binDir: File, binary: File?) {
