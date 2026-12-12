@@ -277,43 +277,42 @@ object OpenCodeEnvironment {
         }
         reaMcpOut.setExecutable(true, false)
 
-        // Shape B (mcp.servers) — matches OpenCode UI "Configuration: mcp.servers.rea".
-        // command is /bin/sh -c with PATH expansion so spawn finds npx/node.
-        val mcpServersBlock =
-            """
-            |  "mcp": {
-            |    "servers": {
-            |      "rea": {
-            |        "type": "local",
-            |        "command": [
-            |          "/bin/sh",
-            |          "-c",
-            |          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${HOME}/bin:${PATH}\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@latest mcp --toolset core"
-            |        ],
-            |        "enabled": true,
-            |        "environment": {
-            |          "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
-            |          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
-            |          "REA_MCP_CLIENT": "opencode",
-            |          "REA_MCP_TOOLSET": "core",
-            |          "REA_ANALYSIS_PROVIDER": "ghidra",
-            |          "PATH": "/usr/local/bin:/usr/bin:/bin:/data/data/com.termux/files/usr/bin"
-            |        }
-            |      }
-            |    }
-            |  }
-            """.trimMargin()
+        // Shape B (mcp.servers). Shell dollars are \$ so Kotlin does not parse them.
+        val shellCmd =
+            "export PATH=\"/usr/local/bin:/usr/bin:/bin:\$PREFIX/bin:\$HOME/.local/bin:\$HOME/bin:\$PATH\"; " +
+                "if [ -n \"\$REA_NPX\" ] && [ -x \"\$REA_NPX\" ]; then exec \"\$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; " +
+                "if [ -x \"\$HOME/bin/rea-mcp.sh\" ]; then exec \"\$HOME/bin/rea-mcp.sh\"; fi; " +
+                "NPX=\$(command -v npx || true); " +
+                "if [ -z \"\$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; " +
+                "exec \"\$NPX\" -y rea-agents@latest mcp --toolset core"
         val managedJsonc = File(globalConfig, "opencode.jsonc")
         val existingJsonc = runCatching { managedJsonc.readText() }.getOrDefault("")
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"")
         if (shouldWriteMcp) {
+            val escaped = shellCmd.replace("\\", "\\\\").replace("\"", "\\\"")
             val body =
                 "{\n" +
                     "  // OpenCode Termux — managed agents + REA MCP (Shape B, PATH-safe).\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
-                    mcpServersBlock + "\n" +
+                    "  \"mcp\": {\n" +
+                    "    \"servers\": {\n" +
+                    "      \"rea\": {\n" +
+                    "        \"type\": \"local\",\n" +
+                    "        \"command\": [\"/bin/sh\", \"-c\", \"$escaped\"],\n" +
+                    "        \"enabled\": true,\n" +
+                    "        \"environment\": {\n" +
+                    "          \"GHIDRA_INSTALL_DIR\": \"/opt/ghidra17/ghidra_11.1.2_PUBLIC\",\n" +
+                    "          \"JAVA_HOME\": \"/usr/lib/jvm/java-17-openjdk\",\n" +
+                    "          \"REA_MCP_CLIENT\": \"opencode\",\n" +
+                    "          \"REA_MCP_TOOLSET\": \"core\",\n" +
+                    "          \"REA_ANALYSIS_PROVIDER\": \"ghidra\",\n" +
+                    "          \"PATH\": \"/usr/local/bin:/usr/bin:/bin:/data/data/com.termux/files/usr/bin\"\n" +
+                    "        }\n" +
+                    "      }\n" +
+                    "    }\n" +
+                    "  }\n" +
                     "}\n"
             managedJsonc.writeText(body)
         }
