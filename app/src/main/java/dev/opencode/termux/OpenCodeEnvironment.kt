@@ -143,6 +143,20 @@ object OpenCodeEnvironment {
             warnings += "Linux command shims could not be installed: ${error.message}"
         }
 
+        // Auto-train: install memory agent prompt + mem tool schema into OpenCode home
+        // so the agent picks them up without pasting chat instructions.
+        try {
+            installMemoryAgent(context, home, projects)
+        } catch (error: Exception) {
+            warnings += "Memory agent auto-install skipped: ${error.message}"
+        }
+
+        try {
+            installMemShim(bin, nativeDir)
+        } catch (error: Exception) {
+            warnings += "mem shim install skipped: ${error.message}"
+        }
+
         return Prepared(
             home = home,
             projects = projects,
