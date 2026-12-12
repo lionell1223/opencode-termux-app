@@ -159,3 +159,24 @@ command -v npx node
 export REA_NPX="$(command -v npx)"
 # and put REA_NPX into mcp.servers.rea.environment
 ```
+
+
+## Troubleshooting: `rea-mcp.sh: Permission denied`
+
+Android app-private storage often refuses **direct execute** of a script
+(`exec $HOME/bin/rea-mcp.sh`) even when the file is readable. Symptom:
+
+```
+/bin/sh: .../home/bin/rea-mcp.sh: Permission denied
+```
+
+**Fix:** invoke with the interpreter, never as argv0:
+
+```sh
+/bin/sh "$HOME/bin/rea-mcp.sh"
+```
+
+Current managed config does that. Force a rewrite by deleting
+`~/.config/opencode/REA_MCP_READY` and reopening OpenCode, or replace the
+`command` `-c` string so it uses `exec /bin/sh "$HOME/bin/rea-mcp.sh"` (or
+drops the script and runs `npx` inline).

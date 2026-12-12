@@ -27,9 +27,6 @@
       "system": "{file:prompts/reverse_agent.md}"
     }
   },
-  // Shape B: nested under mcp.servers (matches OpenCode UI "mcp.servers.rea").
-  // command uses /bin/sh + PATH-expanded wrapper so spawn is not bare "npx"
-  // (bare npx → ChildProcess.spawn NotFound when OpenCode PATH is minimal).
   "mcp": {
     "servers": {
       "rea": {
@@ -37,7 +34,7 @@
         "command": [
           "/bin/sh",
           "-c",
-          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${PATH}\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@latest mcp --toolset core"
+          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}$HOME/.local/bin:$HOME/bin:$PATH\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; if [ -f \"$HOME/bin/rea-mcp.sh\" ]; then exec /bin/sh \"$HOME/bin/rea-mcp.sh\"; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@latest mcp --toolset core"
         ],
         "enabled": true,
         "environment": {

@@ -277,24 +277,31 @@ object OpenCodeEnvironment {
         }
         reaMcpOut.setExecutable(true, false)
 
-        // Shape B (mcp.servers). Shell dollars are \$ so Kotlin does not parse them.
+        // Shape B (mcp.servers). Never exec the .sh file directly on Android
+        // (/data often rejects +x exec → Permission denied). Always: sh path.
         val shellCmd =
             "export PATH=\"/usr/local/bin:/usr/bin:/bin:\$PREFIX/bin:\$HOME/.local/bin:\$HOME/bin:\$PATH\"; " +
                 "if [ -n \"\$REA_NPX\" ] && [ -x \"\$REA_NPX\" ]; then exec \"\$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; " +
-                "if [ -x \"\$HOME/bin/rea-mcp.sh\" ]; then exec \"\$HOME/bin/rea-mcp.sh\"; fi; " +
+                "if [ -f \"\$HOME/bin/rea-mcp.sh\" ]; then exec /bin/sh \"\$HOME/bin/rea-mcp.sh\"; fi; " +
                 "NPX=\$(command -v npx || true); " +
                 "if [ -z \"\$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; " +
                 "exec \"\$NPX\" -y rea-agents@latest mcp --toolset core"
         val managedJsonc = File(globalConfig, "opencode.jsonc")
         val existingJsonc = runCatching { managedJsonc.readText() }.getOrDefault("")
+        val readyMarker = File(globalConfig, "REA_MCP_READY")
+        val readyText = runCatching { readyMarker.readText() }.getOrDefault("")
+        // Force rewrite when prior builds left a direct-exec script line or old marker.
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
-            !existingJsonc.contains("\"rea\"")
+            !existingJsonc.contains("\"rea\"") ||
+            existingJsonc.contains("exec \\\"\$HOME/bin/rea-mcp.sh\\\"") ||
+            existingJsonc.contains("exec \"$HOME/bin/rea-mcp.sh\"") ||
+            !readyText.startsWith("v3-")
         if (shouldWriteMcp) {
             val escaped = shellCmd.replace("\\", "\\\\").replace("\"", "\\\"")
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — managed agents + REA MCP (Shape B, PATH-safe).\n" +
+                    "  // OpenCode Termux — managed agents + REA MCP (Shape B, sh-not-exec).\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
                     "  \"mcp\": {\n" +
                     "    \"servers\": {\n" +
@@ -316,7 +323,7 @@ object OpenCodeEnvironment {
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v2-rea-path-safe\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v3-rea-sh-not-exec\n")
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.
