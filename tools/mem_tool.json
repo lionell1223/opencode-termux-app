@@ -1,0 +1,113 @@
+{
+  "name": "mem",
+  "description": "GameGuardian-style memory analysis and editing tool. List processes, attach (root or virtual space), scan/refine values, read/write/freeze memory. Always confirm before destructive writes. Prefer root mode when available; guide user to virtual space toggle when non-rooted.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "command": {
+        "type": "string",
+        "enum": [
+          "processes",
+          "regions",
+          "attach",
+          "scan",
+          "fuzzy",
+          "refine",
+          "results",
+          "write",
+          "read",
+          "freeze",
+          "unfreeze",
+          "dump"
+        ],
+        "description": "Subcommand to execute"
+      },
+      "pid": {
+        "type": "integer",
+        "description": "Target process ID (required for most ops after processes)"
+      },
+      "mode": {
+        "type": "string",
+        "enum": ["root", "virtual"],
+        "description": "Attach mode: root (external PID via ptrace/process_vm) or virtual (in-process virtual space)"
+      },
+      "type": {
+        "type": "string",
+        "enum": ["byte", "short", "dword", "qword", "float", "double", "string"],
+        "description": "Value type for scan/read/write/freeze"
+      },
+      "value": {
+        "type": "string",
+        "description": "Value to search or write (numeric string or text)"
+      },
+      "range": {
+        "type": "string",
+        "description": "Optional min:max for range scan"
+      },
+      "state": {
+        "type": "string",
+        "enum": ["unknown", "changed", "unchanged", "increased", "decreased"],
+        "description": "Fuzzy scan / refine state"
+      },
+      "scan_id": {
+        "type": "integer",
+        "description": "Scan session id returned by scan/fuzzy"
+      },
+      "address": {
+        "type": "string",
+        "description": "Hex address e.g. 0x7f12345678"
+      },
+      "length": {
+        "type": "integer",
+        "description": "Byte length for read/dump"
+      },
+      "interval": {
+        "type": "integer",
+        "description": "Freeze interval in ms (default 200)"
+      },
+      "out": {
+        "type": "string",
+        "description": "Output file path for dump"
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Max results to return"
+      }
+    },
+    "required": ["command"]
+  },
+  "grammar": [
+    "mem processes",
+    "mem regions --pid <pid>",
+    "mem attach --pid <pid> --mode <root|virtual>",
+    "mem scan --pid <pid> --type <t> --value <v> [--range min:max]",
+    "mem fuzzy --pid <pid> --type <t> --state <unknown|changed|unchanged|increased|decreased>",
+    "mem refine --scan-id <id> --value <v>",
+    "mem refine --scan-id <id> --state <changed|unchanged|increased|decreased>",
+    "mem results --scan-id <id> [--limit N]",
+    "mem write --address <hex> --type <t> --value <v>",
+    "mem read --address <hex> --type <t> [--length <n>]",
+    "mem freeze --address <hex> --type <t> --value <v> [--interval ms]",
+    "mem unfreeze --address <hex>",
+    "mem dump --address <hex> --length <n> --out <file>"
+  ],
+  "returns": {
+    "type": "object",
+    "properties": {
+      "ok": { "type": "boolean" },
+      "scan_id": { "type": "integer" },
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "address": { "type": "string" },
+            "value": { "type": "string" },
+            "region": { "type": "string" }
+          }
+        }
+      },
+      "error": { "type": "string" }
+    }
+  }
+}

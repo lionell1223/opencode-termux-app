@@ -1,0 +1,1 @@
+KittyMemoryEx (MIT) — see LICENSE

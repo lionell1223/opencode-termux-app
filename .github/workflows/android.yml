@@ -61,6 +61,10 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
+      # Memory-agent training: 8/8 few-shot → mem command mapping must pass.
+      - name: Agent training test (memory engine)
+        run: python3 tests/test_agent_training.py
+
       # libguestcmd.so is a shim dispatcher, not a real library: build it from
       # source so a prebuilt binary can never go stale again.
       - name: Build native dispatcher from source
