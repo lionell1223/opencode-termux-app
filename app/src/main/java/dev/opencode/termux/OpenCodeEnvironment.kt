@@ -173,7 +173,7 @@ object OpenCodeEnvironment {
     }
 
 
-    /** Wrapper so shell/agent can run `mem` → native libmem.so in nativeLibraryDir. */
+    // Wrapper so shell/agent can run mem -> native libmem.so in nativeLibraryDir.
     private fun installMemShim(binDir: File, nativeLibraryDir: File?) {
         val nativeMem = nativeLibraryDir?.let { File(it, "libmem.so") }
         val shim = File(binDir, "mem")
