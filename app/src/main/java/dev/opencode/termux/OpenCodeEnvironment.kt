@@ -303,7 +303,7 @@ object OpenCodeEnvironment {
                     "        \"enabled\": true,\n" +
                     "        \"timeout\": 180000,\n" +
                     "        \"environment\": {\n" +
-                    "          \"GHIDRA_INSTALL_DIR\": \"/opt/ghidra17/ghidra_11.1.2_PUBLIC\",\n" +
+                    "          \"GHIDRA_INSTALL_DIR\": \"/opt/ghidra12/ghidra_12.2_PUBLIC\",\n" +
                     "          \"JAVA_HOME\": \"/usr/lib/jvm/java-17-openjdk\",\n" +
                     "          \"REA_MCP_CLIENT\": \"opencode\",\n" +
                     "          \"REA_MCP_TOOLSET\": \"core\",\n" +

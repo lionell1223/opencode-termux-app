@@ -7,7 +7,7 @@ PATH="/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${H
 export PATH
 
 if [ -n "$REA_NPX" ] && [ -x "$REA_NPX" ]; then
-  exec "$REA_NPX" -y rea-agents@latest mcp --toolset core "$@"
+  exec "$REA_NPX" -y rea-agents@latest mcp "$@"
 fi
 
 NPX=$(command -v npx 2>/dev/null || true)
@@ -22,10 +22,10 @@ if [ -z "$NPX" ]; then
   exit 127
 fi
 
-export GHIDRA_INSTALL_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra17/ghidra_11.1.2_PUBLIC}"
+export GHIDRA_INSTALL_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
 export REA_ANALYSIS_PROVIDER="${REA_ANALYSIS_PROVIDER:-ghidra}"
 export REA_MCP_CLIENT="${REA_MCP_CLIENT:-opencode}"
 export REA_MCP_TOOLSET="${REA_MCP_TOOLSET:-core}"
 
-exec "$NPX" -y rea-agents@latest mcp --toolset core "$@"
+exec "$NPX" -y rea-agents@latest mcp "$@"

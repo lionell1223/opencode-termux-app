@@ -30,15 +30,33 @@
 |-----------|-------------|
 | Node.js | `^22.23.4` **or** `^24.22.1` **or** `>=26.12.1` (Node 23 / 25 unsupported) |
 | npm | Required (ships with Node) |
+| procps | **Required for ADB / capture tools.** BusyBox `ps` rejects `ps -axo ...`, which disables REA's process-ownership provider (`capability_unavailable`). `apk add procps`, then ensure `/bin/ps` resolves to `/usr/bin/ps`. |
 | Java | **17** (`JAVA_HOME=/usr/lib/jvm/java-17-openjdk`) |
-| Ghidra | Install under `/opt/ghidra17/ghidra_11.1.2_PUBLIC`; `support/analyzeHeadless` must exist |
+| Ghidra | Install under `/opt/ghidra12/ghidra_12.2_PUBLIC`; `support/analyzeHeadless` must exist |
 | JADX | Optional; needed only for APK workflows |
 | Env | `GHIDRA_INSTALL_DIR`, `JAVA_HOME`, `REA_ANALYSIS_PROVIDER=ghidra` |
+
+## Bootstrap (one command)
+
+From the Linux shell (proot):
+
+```bash
+# fast: procps + rea-agents + env
+bash scripts/bootstrap-rea.sh --no-ghidra
+# full: also OpenJDK 17 + Ghidra 12.2 (~600 MB)
+bash scripts/bootstrap-rea.sh --with-ghidra
+```
+
+The app also runs a guest bootstrap on first use
+(`/home/opencode/.opencode/bootstrap-rea.sh`: procps, rea-agents, env).
+Set `REA_BOOTSTRAP_GHIDRA=1` to include Java + Ghidra in that run.
+`scripts/setup-rea-proot.sh` wraps the bootstrap and installs the opencode skill.
+
 
 Persist in `~/.bashrc`:
 
 ```bash
-export GHIDRA_INSTALL_DIR=/opt/ghidra17/ghidra_11.1.2_PUBLIC
+export GHIDRA_INSTALL_DIR=/opt/ghidra12/ghidra_12.2_PUBLIC
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
 export REA_ANALYSIS_PROVIDER=ghidra
 ```
@@ -65,10 +83,10 @@ This repo uses **Shape A** (direct under `mcp`).
   "mcp": {
     "rea": {
       "type": "local",
-      "command": ["npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"],
+      "command": ["npx", "-y", "rea-agents@latest", "mcp"],
       "enabled": true,
       "environment": {
-        "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
+        "GHIDRA_INSTALL_DIR": "/opt/ghidra12/ghidra_12.2_PUBLIC",
         "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
         "REA_MCP_CLIENT": "opencode",
         "REA_MCP_TOOLSET": "core",
@@ -203,7 +221,7 @@ as `python`).
    ```
 4. Managed config (`REA_MCP_READY` v4) sets:
    ```json
-   "command": ["<filesDir>/bin/npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"]
+   "command": ["<filesDir>/bin/rea-agents", "mcp"]
    ```
 5. Restart OpenCode → `opencode mcp debug rea`.
 
@@ -246,7 +264,7 @@ command -v rea-agents
 ln -sf "$(command -v rea-agents)" /usr/bin/rea-agents 2>/dev/null || true
 rea-agents --version
 # optional warm:
-time rea-agents mcp --toolset core
+time rea-agents mcp
 # (stdio server: no banner is normal — Ctrl+C after ~2s if it stays quiet)
 ```
 

@@ -51,7 +51,7 @@ CLI mapping (when user speaks CLI):
 
 ## Environment
 ```
-GHIDRA_INSTALL_DIR=/opt/ghidra17/ghidra_11.1.2_PUBLIC
+GHIDRA_INSTALL_DIR=/opt/ghidra12/ghidra_12.2_PUBLIC
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk
 REA_ANALYSIS_PROVIDER=ghidra
 REA_MCP_CLIENT=opencode

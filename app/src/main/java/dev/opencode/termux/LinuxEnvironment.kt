@@ -22,6 +22,15 @@ object LinuxEnvironment {
     private const val GUEST_HOME = "/home/opencode"
     private const val GUEST_STORAGE = "/sdcard"
 
+    /**
+     * Resolve /data/data <-> /data/user/0 (and any other storage symlinks) so the
+     * proot bind sources match the paths agents and tools actually use. proot
+     * matches bind paths textually; a bind on /data/user/0/... does not satisfy
+     * a guest request for /data/data/... even though they are the same storage.
+     */
+    private fun canonical(file: File): File =
+        runCatching { file.canonicalFile }.getOrDefault(file.absoluteFile)
+
     data class Prepared(
         val rootfs: File,
         val nativeLibraryDir: File,
@@ -64,7 +73,7 @@ object LinuxEnvironment {
         }
 
         fun arguments(mode: String): Array<String> {
-            val cwd = File(".").absolutePath
+            val cwd = canonical(File(".")).absolutePath
             val workDir = if (isUnder(cwd, projectsDir) || isUnder(cwd, homeDir) || isUnder(cwd, cacheDir)) {
                 cwd
             } else {
@@ -96,7 +105,7 @@ object LinuxEnvironment {
                     "/bin/bash",
                     "-l",
                     "-c",
-                    "bash ${PythonBootstrap.GUEST_PATH}; bash ${NodeBootstrap.GUEST_PATH}"
+                    "bash ${PythonBootstrap.GUEST_PATH}; bash ${NodeBootstrap.GUEST_PATH}; bash ${ReaBootstrap.GUEST_PATH}"
                 )
                 else -> args += listOf("/bin/bash", "-l")
             }
@@ -188,15 +197,15 @@ object LinuxEnvironment {
             warnings += "DNS setup failed: ${error.message}. Name lookup inside Linux may not work."
         }
 
-        val storage = StorageAccess.storageRoot(context)
+        val storage = StorageAccess.storageRoot(context)?.let(::canonical)
         if (storage == null) {
             warnings += "File access is not granted, so /sdcard is not mounted. " +
                 "Use Menu > Grant file access, then restart the Linux shell."
         }
 
-        val projectsDir = File(baseDir, "projects")
-        val homeDir = File(baseDir, "home")
-        val cacheDir = context.cacheDir
+        val projectsDir = canonical(File(baseDir, "projects"))
+        val homeDir = canonical(File(baseDir, "home"))
+        val cacheDir = canonical(context.cacheDir)
 
         return Prepared(
             rootfs = rootfs,
@@ -238,7 +247,8 @@ object LinuxEnvironment {
     fun writeBootstrapScript(rootfs: File) {
         for ((path, script) in listOf(
             PythonBootstrap.GUEST_PATH to PythonBootstrap.SCRIPT,
-            NodeBootstrap.GUEST_PATH to NodeBootstrap.SCRIPT
+            NodeBootstrap.GUEST_PATH to NodeBootstrap.SCRIPT,
+            ReaBootstrap.GUEST_PATH to ReaBootstrap.SCRIPT
         )) {
             val target = File(rootfs, path.removePrefix("/"))
             val parent = target.parentFile
