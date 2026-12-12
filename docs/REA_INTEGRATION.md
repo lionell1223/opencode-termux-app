@@ -209,3 +209,24 @@ as `python`).
 
 If `npx` shim exits 127 with “not in the Linux rootfs”, Node is still missing
 in Alpine — run the bootstrap above.
+
+
+## Host Node vs PRoot Node (v5)
+
+OpenCode on Android **does not** have a system Node. REA MCP must run through:
+
+`filesDir/bin/npx` → `libguestcmd.so` → `proot` → Alpine `/usr/bin/npx`
+
+Managed `opencode.jsonc` (marker `REA_MCP_READY=v5-rea-proot-npx`) sets:
+- `command`: absolute path to the host ELF npx shim
+- `environment`: `PROOT_LOADER`, `OPENCODE_ROOTFS`, `OPENCODE_PROOT`, …
+
+**One-time guest setup** (Linux shell inside the app):
+
+```bash
+bash /home/opencode/.opencode/bootstrap-node.sh
+# or: apk add nodejs npm
+node --version && npx --version
+```
+
+Then restart OpenCode / MCP. `opencode mcp debug rea` should connect.

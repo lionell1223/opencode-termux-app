@@ -264,22 +264,18 @@ object OpenCodeEnvironment {
             reaSkillOut.writeBytes(reaSkillBytes)
         }
 
-        // PATH-safe launcher: OpenCode spawns MCP with a minimal PATH; bare
-        // "npx" becomes ChildProcess.spawn NotFound. Install under home/bin.
-        val reaBinDir = File(home, "bin")
-        if (!reaBinDir.isDirectory && !reaBinDir.mkdirs() && !reaBinDir.isDirectory) {
-            throw IOException("Unable to create ${reaBinDir.absolutePath}")
-        }
-        val reaMcpBytes = am.open("opencode-agent/bin/rea-mcp.sh").use { it.readBytes() }
-        val reaMcpOut = File(reaBinDir, "rea-mcp.sh")
-        if (!reaMcpOut.isFile || !reaMcpOut.readBytes().contentEquals(reaMcpBytes)) {
-            reaMcpOut.writeBytes(reaMcpBytes)
-        }
-        reaMcpOut.setExecutable(true, false)
-
-        // Shape B MCP: run host-side npx shim (libguestcmd → proot → /usr/bin/npx).
-        // Do not rely on bare "npx" PATH or a +x script under /data (W^X / Permission denied).
-        val npxShim = File(home, "bin/npx").absolutePath
+        // REA MCP: host-side ELF npx shim (filesDir/bin/npx → libguestcmd.so → proot → /usr/bin/npx).
+        // Android has no system Node. Bare "npx" and scripts under /data both fail.
+        // LinuxShims installs the symlink under context.filesDir/bin (NOT home/bin).
+        val hostBin = File(home.parentFile ?: home, "bin")
+        val npxShimFile = File(hostBin, "npx")
+        val npxShim = npxShimFile.absolutePath
+        // Proot env required by libguestcmd.so — without these, guest spawn fails.
+        val rootfsDir = File(home.parentFile ?: home, "linux/rootfs")
+        val prootFile = File(context.applicationInfo.nativeLibraryDir ?: "", LinuxEnvironment.PROOT_NAME)
+        val loaderFile = File(context.applicationInfo.nativeLibraryDir ?: "", LinuxEnvironment.LOADER_NAME)
+        val linuxTmp = File(context.cacheDir, "linux-tmp")
+        if (!linuxTmp.isDirectory) linuxTmp.mkdirs()
         val managedJsonc = File(globalConfig, "opencode.jsonc")
         val existingJsonc = runCatching { managedJsonc.readText() }.getOrDefault("")
         val readyMarker = File(globalConfig, "REA_MCP_READY")
@@ -287,11 +283,11 @@ object OpenCodeEnvironment {
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"") ||
-            !readyText.startsWith("v4-")
+            !readyText.startsWith("v5-")
         if (shouldWriteMcp) {
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — REA MCP via host npx shim (proot). v4.\n" +
+                    "  // OpenCode Termux — REA MCP via proot npx shim. v5.\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
                     "  \"mcp\": {\n" +
                     "    \"servers\": {\n" +
@@ -304,7 +300,18 @@ object OpenCodeEnvironment {
                     "          \"JAVA_HOME\": \"/usr/lib/jvm/java-17-openjdk\",\n" +
                     "          \"REA_MCP_CLIENT\": \"opencode\",\n" +
                     "          \"REA_MCP_TOOLSET\": \"core\",\n" +
-                    "          \"REA_ANALYSIS_PROVIDER\": \"ghidra\"\n" +
+                    "          \"REA_ANALYSIS_PROVIDER\": \"ghidra\",\n" +
+                    "          \"PROOT_LOADER\": \"${loaderFile.absolutePath}\",\n" +
+                    "          \"PROOT_TMP_DIR\": \"${linuxTmp.absolutePath}\",\n" +
+                    "          \"OPENCODE_ROOTFS\": \"${rootfsDir.absolutePath}\",\n" +
+                    "          \"OPENCODE_PROOT\": \"${prootFile.absolutePath}\",\n" +
+                    "          \"OPENCODE_LOADER\": \"${loaderFile.absolutePath}\",\n" +
+                    "          \"OPENCODE_TMP_DIR\": \"${linuxTmp.absolutePath}\",\n" +
+                    "          \"OPENCODE_HOME\": \"${home.absolutePath}\",\n" +
+                    "          \"OPENCODE_PROJECTS\": \"${projects.absolutePath}\",\n" +
+                    "          \"OPENCODE_CACHE\": \"${context.cacheDir.absolutePath}\",\n" +
+                    "          \"HOME\": \"/home/opencode\",\n" +
+                    "          \"PATH\": \"/usr/local/bin:/usr/bin:/bin\"\n" +
                     "        }\n" +
                     "      }\n" +
                     "    }\n" +
@@ -312,7 +319,11 @@ object OpenCodeEnvironment {
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v4-rea-npx-shim\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v5-rea-proot-npx\n")
+
+        // Drop stale script launcher that Android cannot exec and that looks for host npx.
+        File(home, "bin/rea-mcp.sh").delete()
+
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.

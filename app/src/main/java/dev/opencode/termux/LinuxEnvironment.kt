@@ -177,6 +177,7 @@ object LinuxEnvironment {
 
         val rootfs = ensureRootfs(context, linuxDir, onProgress)
         writePkgShim(rootfs)
+        writeBootstrapScript(rootfs)
         ensureBindTargets(rootfs)
         val warnings = mutableListOf<String>()
 
