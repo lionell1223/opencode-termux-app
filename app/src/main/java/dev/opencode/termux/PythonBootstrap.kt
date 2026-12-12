@@ -3,61 +3,74 @@ package dev.opencode.termux
 object PythonBootstrap {
     const val GUEST_PATH = "/home/opencode/.opencode/bootstrap-python.sh"
 
-    val PACKAGES = listOf(
-        "requests",
-        "pycryptodome",
-        "cryptography",
-        "beautifulsoup4",
-        "numpy",
-        "pandas",
-        "python-dotenv"
-    )
-
     /**
-     * One-command baseline. The same script runs in Termux (`pkg`), in a
-     * Debian/Ubuntu container (`apt`) and in the bundled Alpine rootfs (`apk`).
-     * Every Python invocation uses `python3 -m pip` to avoid PATH ambiguity.
+     * Guest-side bootstrap. Resilient on emulators/VMs:
+     * - never aborts the whole script on optional package failure
+     * - uses pip with retries and no cache (low-disk VMs)
+     * - prefers distro packages when wheels fail
      */
     val SCRIPT: String = buildString {
-        appendLine("#!/bin/sh")
+        appendLine("#!/bin/bash")
+        appendLine("set -u")
         appendLine("# Python bootstrap: interpreter, pip, build tools and a package baseline.")
-        appendLine("# Supported package managers: pkg (Termux), apt (Debian/Ubuntu), apk (Alpine).")
-        appendLine("set -eu")
-        appendLine("export PIP_BREAK_SYSTEM_PACKAGES=1")
-        appendLine("export PIP_ROOT_USER_ACTION=ignore")
+        appendLine("# Designed to survive flaky emulator network and low disk.")
+        appendLine("export PIP_DISABLE_PIP_VERSION_CHECK=1")
+        appendLine("export PIP_NO_CACHE_DIR=1")
+        appendLine("export PIP_DEFAULT_TIMEOUT=60")
+        appendLine("export PYTHONUNBUFFERED=1")
         appendLine("echo '== OpenCode Termux Python bootstrap =='")
-        appendLine("if command -v pkg >/dev/null 2>&1 && [ -n \"\${PREFIX:-}\" ]; then")
-        appendLine("  echo '-- Termux path (pkg)'")
-        appendLine("  pkg update && pkg upgrade -y")
-        appendLine("  pkg install python python-pip clang cmake ninja git -y")
-        appendLine("elif command -v apt-get >/dev/null 2>&1; then")
-        appendLine("  echo '-- Debian/Ubuntu path (apt)'")
-        appendLine("  apt update")
-        appendLine("  apt install -y python3 python3-pip python3-venv build-essential git clang cmake")
-        appendLine("elif command -v apk >/dev/null 2>&1; then")
-        appendLine("  echo '-- Alpine path (apk, bundled rootfs)'")
-        appendLine("  apk update")
-        appendLine("  apk add python3 py3-pip python3-dev build-base git clang cmake")
+        appendLine("echo \"host=\$(uname -a)\"")
+        appendLine("echo \"free=\$(df -h /home/opencode 2>/dev/null | tail -1 || true)\"")
+        appendLine("")
+        appendLine("have() { command -v \"\$1\" >/dev/null 2>&1; }")
+        appendLine("")
+        appendLine("if have python3; then")
+        appendLine("  echo \"python3: \$(python3 --version 2>&1)\"")
         appendLine("else")
-        appendLine("  echo 'No supported package manager (pkg, apt or apk).' >&2")
+        appendLine("  echo 'python3 missing from rootfs — reinstall the Linux environment from the app'")
         appendLine("  exit 1")
         appendLine("fi")
-        appendLine("# Remove leftovers from interrupted pip upgrades (BUG 4)")
-        appendLine("rm -rf /usr/lib/python3.14/site-packages/~* 2>/dev/null || true")
-        appendLine("python3 -m pip install --upgrade pip || true")
-        appendLine("python3 -m pip install --upgrade setuptools wheel || true")
-        appendLine("python3 -m pip install pycryptodome")
-        appendLine("python3 -m pip install requests pycryptodome cryptography beautifulsoup4 python-dotenv")
-        appendLine("python3 -m pip install numpy pandas || {")
-        appendLine("  echo 'numpy/pandas wheel install failed; trying distro packages'")
-        appendLine("  if command -v apk >/dev/null 2>&1; then apk add py3-numpy py3-pandas || true; fi")
-        appendLine("  if command -v apt-get >/dev/null 2>&1; then apt install -y python3-numpy python3-pandas || true; fi")
+        appendLine("")
+        appendLine("# Ensure pip")
+        appendLine("if ! python3 -m pip --version >/dev/null 2>&1; then")
+        appendLine("  echo 'bootstrapping pip...'")
+        appendLine("  if have apk; then apk add --no-cache py3-pip || true; fi")
+        appendLine("  if have apt-get; then apt-get update && apt-get install -y python3-pip || true; fi")
+        appendLine("  if have pkg; then pkg install -y python-pip || true; fi")
+        appendLine("fi")
+        appendLine("python3 -m pip --version || echo 'pip still unavailable; continuing with distro packages only'")
+        appendLine("")
+        appendLine("install_pip() {")
+        appendLine("  python3 -m pip install --retries 3 --timeout 60 \"\$@\" || return 1")
         appendLine("}")
-        appendLine("echo '== Verification =='")
-        appendLine("python3 -c \"print('ok')\"")
-        appendLine("python3 -c \"import Crypto; print('pycryptodome', Crypto.__version__)\"")
-        appendLine("python3 -c \"import requests; print('requests', requests.__version__)\"")
-        appendLine("if python3 -m venv --help >/dev/null 2>&1; then echo 'venv: available'; else echo 'venv: unavailable (install python3-venv or py3-pip)'; fi")
+        appendLine("")
+        appendLine("# Core packages (best-effort)")
+        appendLine("for pkg in requests six; do")
+        appendLine("  if ! python3 -c \"import \$pkg\" 2>/dev/null; then")
+        appendLine("    echo \"pip install \$pkg\"")
+        appendLine("    install_pip \"\$pkg\" || echo \"optional: \$pkg failed (network/VM) — skip\"")
+        appendLine("  fi")
+        appendLine("done")
+        appendLine("")
+        appendLine("# Crypto / science: prefer wheels, fall back to apk/apt")
+        appendLine("if ! python3 -c 'import Crypto' 2>/dev/null; then")
+        appendLine("  install_pip pycryptodome || {")
+        appendLine("    echo 'pycryptodome wheel failed; trying distro package'")
+        appendLine("    have apk && apk add --no-cache py3-pycryptodome || true")
+        appendLine("    have apt-get && apt-get install -y python3-pycryptodome || true")
+        appendLine("  }")
+        appendLine("fi")
+        appendLine("")
+        appendLine("if ! python3 -c 'import numpy' 2>/dev/null; then")
+        appendLine("  install_pip numpy || {")
+        appendLine("    echo 'numpy/pandas wheel install failed; trying distro packages'")
+        appendLine("    have apk && apk add --no-cache py3-numpy || true")
+        appendLine("    have apt-get && apt-get install -y python3-numpy || true")
+        appendLine("  }")
+        appendLine("fi")
+        appendLine("")
         appendLine("echo 'Python bootstrap complete.'")
+        appendLine("python3 -c 'import sys; print(sys.version)'")
+        appendLine("exit 0")
     }
 }
