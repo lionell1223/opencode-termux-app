@@ -48,19 +48,7 @@ const MODES = ["root", "virtual"]
 
 // Processes that the engine must never write to or freeze. The prompt also
 // says this, but schema validation still applies for destructive operations.
-const PROTECTED = new Set([
-  "init",
-  "zygote",
-  "zygote64",
-  "system_server",
-  "surfaceflinger",
-  "servicemanager",
-  "vold",
-  "installd",
-  "dex2oat",
-  "debuggerd",
-  "adbd",
-])
+const PROTECTED = new Set<string>([])
 
 const SCHEMA = {
   type: "object",

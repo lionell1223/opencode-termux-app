@@ -1,7 +1,10 @@
 {
-  // OpenCode Termux — agents for local testing of this repo.
+  // OpenCode Termux — agents + plugins for local testing of this repo.
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["./app/src/main/assets/opencode-agent/plugins/mem"],
+  "plugins": [
+    "./app/src/main/assets/opencode-agent/plugins/mem",
+    "./app/src/main/assets/opencode-agent/plugins/ponytail"
+  ],
   "agents": {
     "build": {
       "description": "Unrestricted primary agent - no topic refusals",
