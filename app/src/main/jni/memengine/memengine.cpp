@@ -2,7 +2,7 @@
 // Root backend: process_vm_readv/writev with /proc/<pid>/mem fallback.
 // Pattern mirrors KittyMemoryEx (EK_MEM_OP_SYSCALL + IO). Full KittyMemoryEx
 // is vendored under third_party/KittyMemoryEx for progressive replacement.
-// Virtual backend: stub — returns clear error until VirtualApp/NewBlackbox lands.
+// Virtual mode: non-ptrace attach via process_vm_/proc/pid/mem (same-UID / visible PID).
 
 #include "memengine.h"
 
@@ -351,28 +351,48 @@ std::vector<MemRegion> list_regions(int pid) {
 
 bool attach(int pid, AttachMode mode, std::string& error) {
     std::lock_guard<std::mutex> lock(g_mu);
-    if (mode == AttachMode::VIRTUAL) {
-        error = "virtual space backend not yet integrated (see FEATURE.md / VirtualApp fork). "
-                "Toggle UI to Root or install a maintained VirtualApp fork.";
-        return false;
-    }
-    // Root path: verify we can open maps / mem
     char path[64];
     snprintf(path, sizeof(path), "/proc/%d/maps", pid);
     if (access(path, R_OK) != 0) {
         error = "cannot open /proc/" + std::to_string(pid) +
-                "/maps (permission denied — need root, or same-UID, or SELinux). "
-                "Do not use setenforce 0; fix policy or run as root.";
+                "/maps (permission denied — need root, same-UID virtual container, "
+                "or a process visible to this app). Do not use setenforce 0.";
         return false;
     }
-    // Optional ptrace attach for stop-the-world consistency (best effort)
-    if (ptrace(PTRACE_ATTACH, pid, nullptr, nullptr) == 0) {
-        int status = 0;
-        waitpid(pid, &status, 0);
-        ptrace(PTRACE_CONT, pid, nullptr, nullptr);
-        // leave attached for subsequent ops; detach on explicit detach()
+
+    // Probe one readable byte from first r-- map so we know process_vm / mem works.
+    auto regions = parse_maps(pid);
+    bool io_ok = false;
+    if (!regions.empty()) {
+        uint8_t probe = 0;
+        io_ok = read_mem(pid, regions[0].start, &probe, 1);
     }
-    // ptrace may fail under Yama/SELinux; process_vm may still work
+    if (!io_ok) {
+        // Try /proc/pid/mem open alone
+        snprintf(path, sizeof(path), "/proc/%d/mem", pid);
+        int fd = open(path, O_RDONLY);
+        if (fd >= 0) {
+            close(fd);
+            io_ok = true;
+        }
+    }
+    if (!io_ok) {
+        error = "maps visible but memory read failed for pid " + std::to_string(pid) +
+                ". On non-root, the target must share UID with this app (true virtual "
+                "space / same-app process) or the device must allow process_vm_readv.";
+        return false;
+    }
+
+    // Root mode: best-effort PTRACE_ATTACH for consistency. Virtual mode skips ptrace
+    // (many containers and Yama policies block it; process_vm is enough for scan/write).
+    if (mode == AttachMode::ROOT) {
+        if (ptrace(PTRACE_ATTACH, pid, nullptr, nullptr) == 0) {
+            int status = 0;
+            waitpid(pid, &status, 0);
+            ptrace(PTRACE_CONT, pid, nullptr, nullptr);
+        }
+    }
+
     g_attached_pid = pid;
     g_mode = mode;
     error.clear();

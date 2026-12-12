@@ -101,11 +101,11 @@ mem dump --address 0x<base> --length 256 --out dump.bin
 
 ### h) Non-rooted device
 User: I'm non-rooted  
-Assistant: Guide the user to open the app UI, enable the **Virtual space (non-root)** toggle, launch the target game inside the virtual space, then:
+Assistant tool call:
 ```
 mem attach --mode virtual
 ```
-(with the PID of the virtualized process from `mem processes`).
+(with PID from `mem processes`). If attach fails on permissions, say root is required for that PID.
 
 ## Output format for tool calls
 
