@@ -35,7 +35,8 @@ object LinuxShims {
         "node" to "/usr/bin/node",
         "nodejs" to "/usr/bin/node",
         "npm" to "/usr/bin/npm",
-        "npx" to "/usr/bin/npx"
+        "npx" to "/usr/bin/npx",
+        "rea-agents" to "/usr/bin/rea-agents"
     )
 
     fun install(context: Context, nativeLibraryDir: File?): List<File> {

@@ -268,6 +268,9 @@ object OpenCodeEnvironment {
         // Android has no system Node. Bare "npx" and scripts under /data both fail.
         // LinuxShims installs the symlink under context.filesDir/bin (NOT home/bin).
         val hostBin = File(home.parentFile ?: home, "bin")
+        val reaShimFile = File(hostBin, "rea-agents")
+        val reaShim = reaShimFile.absolutePath
+        // Fallback: npx only if global bin missing (still prefer preinstalled)
         val npxShimFile = File(hostBin, "npx")
         val npxShim = npxShimFile.absolutePath
         // Proot env required by libguestcmd.so — without these, guest spawn fails.
@@ -283,18 +286,19 @@ object OpenCodeEnvironment {
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"") ||
-            !readyText.startsWith("v5-")
+            !readyText.startsWith("v6-")
         if (shouldWriteMcp) {
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — REA MCP via proot npx shim. v5.\n" +
+                    "  // OpenCode Termux — REA MCP via proot rea-agents (preinstalled). v6.\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
                     "  \"mcp\": {\n" +
                     "    \"servers\": {\n" +
                     "      \"rea\": {\n" +
                     "        \"type\": \"local\",\n" +
-                    "        \"command\": [\"$npxShim\", \"-y\", \"rea-agents@latest\", \"mcp\", \"--toolset\", \"core\"],\n" +
+                    "        \"command\": [\"$reaShim\", \"mcp\", \"--toolset\", \"core\"],\n" +
                     "        \"enabled\": true,\n" +
+                    "        \"timeout\": 180000,\n" +
                     "        \"environment\": {\n" +
                     "          \"GHIDRA_INSTALL_DIR\": \"/opt/ghidra17/ghidra_11.1.2_PUBLIC\",\n" +
                     "          \"JAVA_HOME\": \"/usr/lib/jvm/java-17-openjdk\",\n" +
@@ -319,7 +323,7 @@ object OpenCodeEnvironment {
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v5-rea-proot-npx\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v6-rea-preinstall\n")
 
         // Drop stale script launcher that Android cannot exec and that looks for host npx.
         File(home, "bin/rea-mcp.sh").delete()

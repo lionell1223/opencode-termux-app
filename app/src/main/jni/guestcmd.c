@@ -52,6 +52,7 @@ static const struct { const char *name; const char *cmd; } COMMANDS[] = {
     {"nodejs",    "/usr/bin/node"},
     {"npm",       "/usr/bin/npm"},
     {"npx",       "/usr/bin/npx"},
+    {"rea-agents", "/usr/bin/rea-agents"},
     {NULL,        NULL}
 };
 

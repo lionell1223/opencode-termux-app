@@ -230,3 +230,25 @@ node --version && npx --version
 ```
 
 Then restart OpenCode / MCP. `opencode mcp debug rea` should connect.
+
+
+## Troubleshooting: `Request timed out`
+
+OpenCode’s MCP client gives up if the server does not finish the stdio handshake
+in time. On device the usual cause is **cold `npx -y rea-agents@latest`**: proot
+start + npm download + package boot exceeds the timeout.
+
+**Fix (Linux shell, once):**
+
+```bash
+npm install -g rea-agents@latest
+command -v rea-agents
+ln -sf "$(command -v rea-agents)" /usr/bin/rea-agents 2>/dev/null || true
+rea-agents --version
+# optional warm:
+time rea-agents mcp --toolset core
+# (stdio server: no banner is normal — Ctrl+C after ~2s if it stays quiet)
+```
+
+v6 managed config runs host `filesDir/bin/rea-agents` → proot → `/usr/bin/rea-agents`
+(no `npx -y` on every connect) and sets `timeout: 180000` (3 minutes).
