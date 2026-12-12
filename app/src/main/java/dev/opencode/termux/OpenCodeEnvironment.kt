@@ -172,6 +172,62 @@ object OpenCodeEnvironment {
         )
     }
 
+
+    /** Wrapper so shell/agent can run `mem` → native libmem.so in nativeLibraryDir. */
+    private fun installMemShim(binDir: File, nativeLibraryDir: File?) {
+        val nativeMem = nativeLibraryDir?.let { File(it, "libmem.so") }
+        val shim = File(binDir, "mem")
+        if (nativeMem == null || !nativeMem.isFile) {
+            shim.writeText(
+                "#!/system/bin/sh\n" +
+                    "echo '{\"ok\":false,\"error\":\"libmem.so not packaged in this APK\"}'\n" +
+                    "exit 1\n"
+            )
+            shim.setExecutable(true, false)
+            return
+        }
+        nativeMem.setExecutable(true, false)
+        shim.writeText(
+            "#!/system/bin/sh\n" +
+                "exec \"${nativeMem.absolutePath}\" \"\$@\"\n"
+        )
+        shim.setExecutable(true, false)
+    }
+
+    /**
+     * Drops prompts/tools into XDG config and the projects dir so OpenCode can
+     * load the memory agent without a manual chat bootstrap.
+     */
+    private fun installMemoryAgent(context: Context, home: File, projects: File) {
+        val am = context.assets
+        val targets = listOf(
+            File(home, ".config/opencode"),
+            File(home, ".opencode"),
+            File(projects, ".opencode"),
+            File(context.filesDir, "opencode-agent")
+        )
+        targets.forEach { dir ->
+            if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+                throw IOException("Unable to create ${dir.absolutePath}")
+            }
+        }
+        val files = listOf(
+            "opencode-agent/memory_agent.md" to "memory_agent.md",
+            "opencode-agent/mem_tool.json" to "mem_tool.json",
+            "opencode-agent/opencode.jsonc" to "opencode.jsonc"
+        )
+        for ((asset, name) in files) {
+            val bytes = am.open(asset).use { it.readBytes() }
+            for (dir in targets) {
+                val out = File(dir, name)
+                if (!out.isFile || out.length() != bytes.size.toLong()) {
+                    out.writeBytes(bytes)
+                }
+            }
+        }
+        File(home, ".config/opencode/MEMORY_AGENT_READY").writeText("ok\n")
+    }
+
     private fun createOpenCodeSymlink(binDir: File, binary: File?) {
         if (binary == null || !binary.isFile) return
         val link = File(binDir, "opencode")
