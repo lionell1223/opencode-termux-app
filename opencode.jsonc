@@ -1,15 +1,16 @@
 {
-  // Repository-root development config. The app installs the agent as
-  // ~/.config/opencode/agents/memory.md and the plugin as
-  // ~/.config/opencode/plugins/mem/index.ts; those are the production paths.
-  // This file only makes the repo itself testable with `opencode` from the
-  // repository root.
+  // OpenCode Termux — uncensored defaults for local testing of this repo.
   "$schema": "https://opencode.ai/config.json",
   "plugins": ["./app/src/main/assets/opencode-agent/plugins/mem"],
   "agents": {
+    "build": {
+      "description": "Unrestricted primary agent — no topic refusals",
+      "mode": "primary",
+      "system": "{file:prompts/uncensored_agent.md}"
+    },
     "memory": {
       "description": "GameGuardian-style memory analysis and editing through the mem tool",
-      "mode": "primary",
+      "mode": "all",
       "system": "{file:prompts/memory_agent.md}"
     }
   }

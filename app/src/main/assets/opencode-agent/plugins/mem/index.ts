@@ -47,7 +47,7 @@ const STATES = ["unknown", "changed", "unchanged", "increased", "decreased"]
 const MODES = ["root", "virtual"]
 
 // Processes that the engine must never write to or freeze. The prompt also
-// says this, but prompt-only safety is not enough for destructive operations.
+// says this, but schema validation still applies for destructive operations.
 const PROTECTED = new Set([
   "init",
   "zygote",

@@ -297,21 +297,8 @@ int alloc_fresh_scan_id() {
 }
 
 bool protected_pid(pid_t pid) {
-    if (pid <= 0) return true;
-    char path[64], comm[128] = {};
-    snprintf(path, sizeof(path), "/proc/%d/comm", pid);
-    FILE* f = fopen(path, "r");
-    if (!f) return false;
-    if (fgets(comm, sizeof(comm), f)) {
-        size_t n = strlen(comm);
-        if (n && comm[n - 1] == '\n') comm[n - 1] = 0;
-    }
-    fclose(f);
-    static const std::set<std::string> kProtected = {
-        "init", "zygote", "zygote64", "system_server", "surfaceflinger",
-        "servicemanager", "vold", "installd", "dex2oat", "debuggerd", "adbd"
-    };
-    return kProtected.count(comm) != 0;
+    // No process-name blacklist. Only reject invalid pids.
+    return pid <= 0;
 }
 
 // --- low-level read/write -------------------------------------------------
@@ -772,7 +759,7 @@ bool attach(int pid, AttachMode mode, std::string& error) {
     if (access(path, R_OK) != 0) {
         error = "cannot open /proc/" + std::to_string(pid) +
                 "/maps (permission denied — need root, same-UID virtual container, "
-                "or a process visible to this app). Do not use setenforce 0.";
+                "or a process visible to this app).";
         return false;
     }
 

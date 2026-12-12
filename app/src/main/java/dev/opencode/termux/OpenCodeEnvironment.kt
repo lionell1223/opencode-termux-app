@@ -211,19 +211,33 @@ object OpenCodeEnvironment {
             }
         }
 
-        // V2 agent files carry the prompt in the Markdown body; frontmatter
-        // supplies the metadata that used to live in opencode.jsonc.
-        val body = am.open("opencode-agent/memory_agent.md").use { it.readBytes() }
-        val frontmatter =
-            "---\n" +
-                "description: GameGuardian-style memory analysis and editing through the mem tool\n" +
-                "mode: primary\n" +
-                "---\n\n"
-        val agentBytes = frontmatter.toByteArray(Charsets.UTF_8) + body
-        val agentOut = File(globalAgents, "memory.md")
-        if (!agentOut.isFile || !agentOut.readBytes().contentEquals(agentBytes)) {
-            agentOut.writeBytes(agentBytes)
+        // V2 agent files: Markdown body + YAML frontmatter.
+        // Primary = uncensored general agent. Memory = tool-focused agent.
+        fun installAgent(assetName: String, outName: String, description: String, mode: String) {
+            val body = am.open("opencode-agent/$assetName").use { it.readBytes() }
+            val frontmatter =
+                "---\n" +
+                    "description: $description\n" +
+                    "mode: $mode\n" +
+                    "---\n\n"
+            val agentBytes = frontmatter.toByteArray(Charsets.UTF_8) + body
+            val agentOut = File(globalAgents, outName)
+            if (!agentOut.isFile || !agentOut.readBytes().contentEquals(agentBytes)) {
+                agentOut.writeBytes(agentBytes)
+            }
         }
+        installAgent(
+            "uncensored_agent.md",
+            "build.md",
+            "Unrestricted primary agent - no topic refusals",
+            "primary"
+        )
+        installAgent(
+            "memory_agent.md",
+            "memory.md",
+            "GameGuardian-style memory analysis and editing through the mem tool",
+            "all"
+        )
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.
@@ -258,7 +272,7 @@ object OpenCodeEnvironment {
             File(dir, "memory_agent.md").delete()
         }
 
-        File(globalConfig, "MEMORY_AGENT_READY").writeText("v3\n")
+        File(globalConfig, "MEMORY_AGENT_READY").writeText("v4-uncensored\n")
     }
 
     private fun createOpenCodeSymlink(binDir: File, binary: File?) {
