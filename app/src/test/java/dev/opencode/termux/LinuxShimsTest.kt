@@ -23,7 +23,7 @@ class LinuxShimsTest {
 
     @Test
     fun exposesCoreCommandsOnly() {
-        listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git", "node", "npm", "npx").forEach { name ->
+        listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git", "node", "npm", "npx", "rea-agents").forEach { name ->
             assertTrue("missing shim $name", LinuxShims.COMMANDS.containsKey(name))
         }
         assertTrue(LinuxShims.COMMANDS.getValue("pip").contains("-m pip"))
@@ -95,7 +95,7 @@ class LinuxShimsTest {
         // guestcmd.c mirrors LinuxShims.COMMANDS; drift silently disables shims.
         val source = File("src/main/jni/guestcmd.c")
         if (!source.isFile) return
-        val native = Regex("""\{"([a-z0-9]+)",\s*"([^"]+)"\}""")
+        val native = Regex("""\{"([a-z0-9-]+)",\s*"([^"]+)"\}""")
             .findAll(source.readText())
             .associate { it.groupValues[1] to it.groupValues[2] }
         assertEquals(LinuxShims.COMMANDS, native)
