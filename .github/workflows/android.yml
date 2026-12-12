@@ -64,6 +64,9 @@ jobs:
       # Build the mem CLI for the host so the native code is compiled and the
       # black-box CLI tests (argument validation, JSON, session persistence,
       # self-scan) actually run in CI. The Android arm64 build happens below.
+      - name: Reverse-training routing test (REA)
+        run: python3 tests/test_reverse_training.py
+
       - name: Build host mem CLI and run CLI tests
         run: |
           set -euo pipefail

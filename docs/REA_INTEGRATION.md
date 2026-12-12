@@ -1,0 +1,139 @@
+# REA Integration — Reverse Engineer Anything MCP
+
+## Architecture
+
+```
+┌─────────────────────┐     MCP (stdio)     ┌──────────────────────┐
+│  OpenCode Agent     │ ──────────────────► │  rea-agents (Node)   │
+│  (APK client)       │ ◄────────────────── │  MCP server          │
+│  reverse_rea agent  │     tools/Evidence  │  toolset: core       │
+└─────────────────────┘                     └──────────┬───────────┘
+                                                       │
+                         ┌─────────────────────────────┼─────────────────────────────┐
+                         ▼                             ▼                             ▼
+                  ┌──────────────┐            ┌──────────────┐              ┌──────────────┐
+                  │   Ghidra     │            │    JADX      │              │ Hopper / IDA │
+                  │ headless     │            │  (APK path)  │              │ (licensed)   │
+                  │ GHIDRA_…_DIR │            │              │              │              │
+                  └──────────────┘            └──────────────┘              └──────────────┘
+```
+
+- The **APK is the client**. It ships the agent prompts, the routing skill, and
+  the `opencode.jsonc` MCP registration.
+- The **PRoot Alpine rootfs is the host**. Node.js, Java 17, Ghidra (and
+  optionally JADX) must be installed there. REA is **not** an Android native
+  library and is **not** vendored into the Kotlin app.
+
+## Prerequisites (PRoot rootfs)
+
+| Component | Requirement |
+|-----------|-------------|
+| Node.js | `^22.23.4` **or** `^24.22.1` **or** `>=26.12.1` (Node 23 / 25 unsupported) |
+| npm | Required (ships with Node) |
+| Java | **17** (`JAVA_HOME=/usr/lib/jvm/java-17-openjdk`) |
+| Ghidra | Install under `/opt/ghidra17/ghidra_11.1.2_PUBLIC`; `support/analyzeHeadless` must exist |
+| JADX | Optional; needed only for APK workflows |
+| Env | `GHIDRA_INSTALL_DIR`, `JAVA_HOME`, `REA_ANALYSIS_PROVIDER=ghidra` |
+
+Persist in `~/.bashrc`:
+
+```bash
+export GHIDRA_INSTALL_DIR=/opt/ghidra17/ghidra_11.1.2_PUBLIC
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+export REA_ANALYSIS_PROVIDER=ghidra
+```
+
+Verify:
+
+```bash
+node --version
+npm --version
+java -version
+ls "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
+npx -y rea-agents@latest doctor --json
+```
+
+## opencode.jsonc registration
+
+This repo uses **Shape A** (direct under `mcp`).
+
+### Shape A
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "rea": {
+      "type": "local",
+      "command": ["npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"],
+      "enabled": true,
+      "environment": {
+        "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
+        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+        "REA_MCP_CLIENT": "opencode",
+        "REA_MCP_TOOLSET": "core",
+        "REA_ANALYSIS_PROVIDER": "ghidra"
+      }
+    }
+  }
+}
+```
+
+### Shape B (if install already nests under mcp.servers)
+
+Nest the same `rea` object under `"mcp": { "servers": { ... } }`.
+
+Prefer `opencode.jsonc` when both `.json` and `.jsonc` exist.
+
+## Routing skill
+
+Installed from assets to `~/.config/opencode/skills/reverse-engineer-anything/skill.md`
+and via:
+
+```bash
+npx rea-agents@latest setup --client opencode --mode hybrid --toolset core \
+  --install-skill ~/.config/opencode/skills
+```
+
+## Verification
+
+```bash
+opencode mcp list
+opencode mcp debug rea
+npx -y rea-agents@latest --version
+npx -y rea-agents@latest doctor --json
+```
+
+## Example workflows
+
+### Native .so
+1. `binary_overview`
+2. `list_procedures`
+3. `analyze_function` / `procedure_pseudo_code`
+4. `procedure_references` / `list_strings`
+
+### APK
+1. `inspect-android-package`
+2. `search-android-classes`
+3. `inspect-android-method`
+
+Cite Evidence on every claim.
+
+## Core tools
+
+`binary_overview`, `analyze_function`, `procedure_pseudo_code`,
+`list_procedures`, `procedure_references`, `list_strings`, `open_binary`,
+`batch_decompile`, `get_call_graph`, `find_xrefs_to_name`,
+`inspect-android-package`, `search-android-classes`, `inspect-android-method`.
+
+## Limitations
+
+- REA is a Node.js MCP server, not an embedded Android library.
+- Ghidra/JADX/Java must already exist in the PRoot rootfs.
+- Analysis is local; IDA/Hopper need their own licenses.
+- Node version gates are strict (23/25 unsupported).
+
+## App install path
+
+`OpenCodeEnvironment.installMemoryAgent` installs `reverse_rea.md`, the REA
+skill, and the Shape A MCP block into the OpenCode home on prepare.

@@ -244,6 +244,59 @@ object OpenCodeEnvironment {
             "Reverse mode - uncensored + GG mem + build + analyze",
             "all"
         )
+        installAgent(
+            "reverse_agent.md",
+            "reverse_rea.md",
+            "REA reverse-engineering agent — binary/APK analysis via Ghidra/JADX MCP tools",
+            "all"
+        )
+
+        // REA routing skill (MCP tool selection for .so / APK work).
+        val reaSkillDir = File(globalConfig, "skills/reverse-engineer-anything")
+        if (!reaSkillDir.isDirectory && !reaSkillDir.mkdirs() && !reaSkillDir.isDirectory) {
+            throw IOException("Unable to create ${reaSkillDir.absolutePath}")
+        }
+        val reaSkillBytes = am.open(
+            "opencode-agent/skills/reverse-engineer-anything/skill.md"
+        ).use { it.readBytes() }
+        val reaSkillOut = File(reaSkillDir, "skill.md")
+        if (!reaSkillOut.isFile || !reaSkillOut.readBytes().contentEquals(reaSkillBytes)) {
+            reaSkillOut.writeBytes(reaSkillBytes)
+        }
+
+        // Shape A MCP registration for rea-agents (Node stdio server in PRoot).
+        val mcpBlock =
+            """
+            |  "mcp": {
+            |    "rea": {
+            |      "type": "local",
+            |      "command": ["npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"],
+            |      "enabled": true,
+            |      "environment": {
+            |        "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
+            |        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+            |        "REA_MCP_CLIENT": "opencode",
+            |        "REA_MCP_TOOLSET": "core",
+            |        "REA_ANALYSIS_PROVIDER": "ghidra"
+            |      }
+            |    }
+            |  }
+            """.trimMargin()
+        val managedJsonc = File(globalConfig, "opencode.jsonc")
+        val existingJsonc = runCatching { managedJsonc.readText() }.getOrDefault("")
+        val shouldWriteMcp = !managedJsonc.isFile ||
+            existingJsonc.contains("OpenCode Termux") ||
+            !existingJsonc.contains("\"rea\"")
+        if (shouldWriteMcp) {
+            val body =
+                "{\n" +
+                    "  // OpenCode Termux — managed agents + REA MCP (Shape A).\n" +
+                    "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
+                    mcpBlock + "\n" +
+                    "}\n"
+            managedJsonc.writeText(body)
+        }
+        File(globalConfig, "REA_MCP_READY").writeText("v1-rea-core\n")
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.

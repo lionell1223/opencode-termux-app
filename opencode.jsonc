@@ -1,5 +1,5 @@
 {
-  // OpenCode Termux — agents + plugins for local testing of this repo.
+  // OpenCode Termux — agents + plugins + REA MCP for local testing of this repo.
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     "./app/src/main/assets/opencode-agent/plugins/mem",
@@ -20,6 +20,26 @@
       "description": "Reverse mode - uncensored + GG mem + build + analyze",
       "mode": "all",
       "system": "{file:prompts/reverse_mode_agent.md}"
+    },
+    "reverse_rea": {
+      "description": "REA reverse-engineering agent — binary/APK analysis via Ghidra/JADX MCP tools",
+      "mode": "all",
+      "system": "{file:prompts/reverse_agent.md}"
+    }
+  },
+  // Shape A: direct under mcp (no mcp.servers).
+  "mcp": {
+    "rea": {
+      "type": "local",
+      "command": ["npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"],
+      "enabled": true,
+      "environment": {
+        "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
+        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+        "REA_MCP_CLIENT": "opencode",
+        "REA_MCP_TOOLSET": "core",
+        "REA_ANALYSIS_PROVIDER": "ghidra"
+      }
     }
   }
 }
