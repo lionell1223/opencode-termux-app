@@ -23,12 +23,12 @@ class LinuxShimsTest {
 
     @Test
     fun exposesCoreCommandsOnly() {
-        listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git").forEach { name ->
+        listOf("python", "python3", "pip", "pip3", "pkg", "bash", "git", "node", "npm", "npx").forEach { name ->
             assertTrue("missing shim $name", LinuxShims.COMMANDS.containsKey(name))
         }
         assertTrue(LinuxShims.COMMANDS.getValue("pip").contains("-m pip"))
         // Dead commands removed (BUG 3)
-        listOf("node", "npm", "vim", "ssh", "sqlite3", "openssl", "zip").forEach { name ->
+        listOf("vim", "ssh", "sqlite3", "openssl", "zip").forEach { name ->
             assertFalse("dead shim $name should not be in COMMANDS", LinuxShims.COMMANDS.containsKey(name))
         }
     }
