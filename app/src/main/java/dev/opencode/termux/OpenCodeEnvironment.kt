@@ -264,20 +264,41 @@ object OpenCodeEnvironment {
             reaSkillOut.writeBytes(reaSkillBytes)
         }
 
-        // Shape A MCP registration for rea-agents (Node stdio server in PRoot).
-        val mcpBlock =
+        // PATH-safe launcher: OpenCode spawns MCP with a minimal PATH; bare
+        // "npx" becomes ChildProcess.spawn NotFound. Install under home/bin.
+        val reaBinDir = File(home, "bin")
+        if (!reaBinDir.isDirectory && !reaBinDir.mkdirs() && !reaBinDir.isDirectory) {
+            throw IOException("Unable to create ${reaBinDir.absolutePath}")
+        }
+        val reaMcpBytes = am.open("opencode-agent/bin/rea-mcp.sh").use { it.readBytes() }
+        val reaMcpOut = File(reaBinDir, "rea-mcp.sh")
+        if (!reaMcpOut.isFile || !reaMcpOut.readBytes().contentEquals(reaMcpBytes)) {
+            reaMcpOut.writeBytes(reaMcpBytes)
+        }
+        reaMcpOut.setExecutable(true, false)
+
+        // Shape B (mcp.servers) — matches OpenCode UI "Configuration: mcp.servers.rea".
+        // command is /bin/sh -c with PATH expansion so spawn finds npx/node.
+        val mcpServersBlock =
             """
             |  "mcp": {
-            |    "rea": {
-            |      "type": "local",
-            |      "command": ["npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"],
-            |      "enabled": true,
-            |      "environment": {
-            |        "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
-            |        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
-            |        "REA_MCP_CLIENT": "opencode",
-            |        "REA_MCP_TOOLSET": "core",
-            |        "REA_ANALYSIS_PROVIDER": "ghidra"
+            |    "servers": {
+            |      "rea": {
+            |        "type": "local",
+            |        "command": [
+            |          "/bin/sh",
+            |          "-c",
+            |          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${HOME}/bin:${PATH}\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@latest mcp --toolset core"
+            |        ],
+            |        "enabled": true,
+            |        "environment": {
+            |          "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
+            |          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+            |          "REA_MCP_CLIENT": "opencode",
+            |          "REA_MCP_TOOLSET": "core",
+            |          "REA_ANALYSIS_PROVIDER": "ghidra",
+            |          "PATH": "/usr/local/bin:/usr/bin:/bin:/data/data/com.termux/files/usr/bin"
+            |        }
             |      }
             |    }
             |  }
@@ -290,13 +311,13 @@ object OpenCodeEnvironment {
         if (shouldWriteMcp) {
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — managed agents + REA MCP (Shape A).\n" +
+                    "  // OpenCode Termux — managed agents + REA MCP (Shape B, PATH-safe).\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
-                    mcpBlock + "\n" +
+                    mcpServersBlock + "\n" +
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v1-rea-core\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v2-rea-path-safe\n")
 
         // The tool is a plugin because V2 has no external tool-JSON loader.
         // Global plugin discovery is ~/.config/opencode/plugins/<name>/index.ts.

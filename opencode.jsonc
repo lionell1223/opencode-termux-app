@@ -27,18 +27,27 @@
       "system": "{file:prompts/reverse_agent.md}"
     }
   },
-  // Shape A: direct under mcp (no mcp.servers).
+  // Shape B: nested under mcp.servers (matches OpenCode UI "mcp.servers.rea").
+  // command uses /bin/sh + PATH-expanded wrapper so spawn is not bare "npx"
+  // (bare npx → ChildProcess.spawn NotFound when OpenCode PATH is minimal).
   "mcp": {
-    "rea": {
-      "type": "local",
-      "command": ["npx", "-y", "rea-agents@latest", "mcp", "--toolset", "core"],
-      "enabled": true,
-      "environment": {
-        "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
-        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
-        "REA_MCP_CLIENT": "opencode",
-        "REA_MCP_TOOLSET": "core",
-        "REA_ANALYSIS_PROVIDER": "ghidra"
+    "servers": {
+      "rea": {
+        "type": "local",
+        "command": [
+          "/bin/sh",
+          "-c",
+          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${PATH}\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@latest mcp --toolset core; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found; install Node or set REA_NPX' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@latest mcp --toolset core"
+        ],
+        "enabled": true,
+        "environment": {
+          "GHIDRA_INSTALL_DIR": "/opt/ghidra17/ghidra_11.1.2_PUBLIC",
+          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+          "REA_MCP_CLIENT": "opencode",
+          "REA_MCP_TOOLSET": "core",
+          "REA_ANALYSIS_PROVIDER": "ghidra",
+          "PATH": "/usr/local/bin:/usr/bin:/bin:/data/data/com.termux/files/usr/bin"
+        }
       }
     }
   }

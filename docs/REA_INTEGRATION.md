@@ -137,3 +137,25 @@ Cite Evidence on every claim.
 
 `OpenCodeEnvironment.installMemoryAgent` installs `reverse_rea.md`, the REA
 skill, and the Shape A MCP block into the OpenCode home on prepare.
+
+
+## Troubleshooting: `NotFound: ChildProcess.spawn (npx ...)`
+
+OpenCode spawns MCP servers with a **minimal PATH**. A config that uses bare
+`npx` fails even when `npx` works in an interactive shell.
+
+**Fix (already in current `opencode.jsonc`):**
+1. Prefer Shape B (`mcp.servers.rea`) — matches the UI label.
+2. Set `command` to `["/bin/sh", "-c", "...command -v npx..."]` and put common
+   Node paths in `environment.PATH`.
+3. Or set absolute override: `"REA_NPX": "/usr/bin/npx"` (or Termux
+   `/data/data/com.termux/files/usr/bin/npx`) in the server `environment`.
+4. Confirm Node lives in the **same environment OpenCode uses to spawn MCP**
+   (often the Android/host side, not only an interactive PRoot session).
+
+```bash
+command -v npx node
+# then either fix PATH for the OpenCode process, or:
+export REA_NPX="$(command -v npx)"
+# and put REA_NPX into mcp.servers.rea.environment
+```
