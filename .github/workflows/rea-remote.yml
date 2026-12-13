@@ -59,11 +59,13 @@ jobs:
             ELF*|PE32*|DOS*|Mach-O*|DEX) kind=native ;;
             *) kind=triage ;;
           esac
-          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
-          echo "size=$size" >> "$GITHUB_OUTPUT"
-          echo "format=$format" >> "$GITHUB_OUTPUT"
-          echo "kind=$kind" >> "$GITHUB_OUTPUT"
-          echo "target_name=$target_name" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha256=$digest"
+            echo "size=$size"
+            echo "format=$format"
+            echo "kind=$kind"
+            echo "target_name=$target_name"
+          } >> "$GITHUB_OUTPUT"
           echo "Detected $format ($kind), $size bytes, SHA-256 $digest"
 
       - name: Set up Java 25

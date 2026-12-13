@@ -96,7 +96,7 @@ jobs:
           set -euo pipefail
           ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
           if [ -z "$ndk_root" ]; then
-            ndk_root="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n1 || true)"
+            ndk_root="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | sort -V | tail -n1 || true)"
           fi
           if [ -z "$ndk_root" ]; then
             sdkmanager_bin="$(command -v sdkmanager || true)"
