@@ -1,5 +1,10 @@
 # REA local and remote analysis
 
+Canonical training: [REA_TRAINING.md](REA_TRAINING.md). Optional manual
+standalone-Ghidra notes: [REA_GHIDRA_ANDROID.md](REA_GHIDRA_ANDROID.md).
+Use [REA_REPORT_TEMPLATE.md](REA_REPORT_TEMPLATE.md) for evidence reports.
+Source archive import decisions: [REA_ARCHIVE_IMPORT.md](REA_ARCHIVE_IMPORT.md).
+
 ## Android ARM64: local triage and native decompilation
 
 The Android app installs `rea-inspect` into the Alpine PRoot guest at
@@ -58,6 +63,13 @@ authenticated storage/dispatch integration; never embed a GitHub token in
 the APK.
 
 ## Capability boundaries
+
+REA follows the authorized-analysis scope and phased procedure in
+[REA_TRAINING.md](REA_TRAINING.md). Game-cheat, anti-cheat, or
+authentication-bypass mechanisms are characterized at a defensive level;
+the agent does not generate operational bypass instructions.
+
+
 
 - The remote workflow is manually dispatched. The Android app does not yet
   upload files, dispatch/poll Actions runs, or download artifacts automatically.
