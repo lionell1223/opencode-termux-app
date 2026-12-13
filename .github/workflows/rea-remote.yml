@@ -117,9 +117,19 @@ jobs:
           unzip -q "$RUNNER_TEMP/jadx.zip" -d "$RUNNER_TEMP/jadx"
           JADX="$(find "$RUNNER_TEMP/jadx" -type f -path '*/bin/jadx' | head -n1)"
           test -x "$JADX"
-          "$JADX" --show-bad-code --threads-count 2 -d "$RUNNER_TEMP/rea-output/jadx" "$RUNNER_TEMP/rea-input/$TARGET_NAME"
+          # Reject oversized ZIP expansion before JADX to avoid archive bombs exhausting runner disk.
+          python3 - "$RUNNER_TEMP/rea-input/$TARGET_NAME" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              entries = archive.infolist()
+              total = sum(item.file_size for item in entries)
+              if len(entries) > 50000 or total > 4294967296 or any(item.file_size > 1073741824 for item in entries):
+                  raise SystemExit("APK exceeds safe entry-count or uncompressed-size limits")
+          PY
+          export JAVA_OPTS="-Xmx4g"
+          timeout 3600 "$JADX" --show-bad-code --threads-count 2 -d "$RUNNER_TEMP/rea-output/jadx" "$RUNNER_TEMP/rea-input/$TARGET_NAME"
 
-          # Extract at most 24 native libraries / 1 GiB total, without trusting ZIP paths.
+          # Extract at most 8 native libraries / 512 MiB total, without trusting ZIP paths.
           python3 - "$RUNNER_TEMP/rea-input/$TARGET_NAME" "$RUNNER_TEMP/rea-native" <<'PY'
           import os, re, sys, zipfile
           source, destination = sys.argv[1:]
@@ -129,7 +139,7 @@ jobs:
               for info in archive.infolist():
                   if not re.fullmatch(r"lib/[^/]+/[^/]+\.so", info.filename):
                       continue
-                  if count >= 24 or info.file_size > 268435456 or total + info.file_size > 1073741824:
+                  if count >= 8 or info.file_size > 134217728 or total + info.file_size > 536870912:
                       continue
                   name = f"{count:02d}_" + os.path.basename(info.filename)
                   output = os.path.join(destination, name)
@@ -151,9 +161,14 @@ jobs:
             [ -f "$library" ] || continue
             project="$RUNNER_TEMP/rea-native-projects/project-$index"
             output="$RUNNER_TEMP/rea-output/ghidra-native-$index.json"
-            "$GHIDRA_HOME/support/analyzeHeadless" "$project" "REA_NATIVE_$index" \
-              -import "$library" -analysisTimeoutPerFile 1200 \
-              -scriptPath scripts -postScript ExportRea.java "$output" "$lib_limit"
+            if timeout 300 "$GHIDRA_HOME/support/analyzeHeadless" "$project" "REA_NATIVE_$index" \
+              -import "$library" -analysisTimeoutPerFile 240 \
+              -scriptPath scripts -postScript ExportRea.java "$output" "$lib_limit"; then
+              :
+            else
+              printf 'Ghidra analysis failed or timed out for %s\n' "$(basename "$library")" \
+                > "$RUNNER_TEMP/rea-output/ghidra-native-$index.error.txt"
+            fi
             index=$((index + 1))
           done
 

@@ -36,7 +36,7 @@ addresses, limits the target to 2 GiB, and verifies the digest when supplied.
 
 - ELF, PE, DOS and Mach-O: Ghidra 12.2 headless analysis on x86_64.
 - APK: JADX 1.5.1 Java/Dex decompilation plus bounded extraction and Ghidra
-  analysis of up to 24 native libraries (maximum 1 GiB extracted).
+  analysis of up to 8 native libraries (maximum 512 MiB extracted). APK ZIP expansion is preflighted and capped at 4 GiB.
 - JavaScript: bounded static bundle/import/source-map triage; no execution.
 - WASM and unknown formats: metadata/strings triage only until a compatible
   deep-analysis provider is integrated.
