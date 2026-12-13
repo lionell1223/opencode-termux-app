@@ -239,6 +239,20 @@ object LinuxEnvironment {
         if (!launcher.setExecutable(true, false) && !launcher.canExecute()) {
             throw IOException("Unable to install REA launcher: ${launcher.absolutePath}")
         }
+
+        // Native r2ghidra is a C++ plugin; it does not start the JVM.
+        for ((asset, name) in listOf(
+            "opencode-agent/bin/rea-native-setup.sh" to "rea-native-setup",
+            "opencode-agent/bin/rea-decompile" to "rea-decompile"
+        )) {
+            val output = File(binDir, name)
+            context.assets.open(asset).use { input ->
+                output.outputStream().use { target -> input.copyTo(target) }
+            }
+            if (!output.setExecutable(true, false) && !output.canExecute()) {
+                throw IOException("Unable to install $name: ${output.absolutePath}")
+            }
+        }
     }
 
     fun writePkgShim(rootfs: File) {
