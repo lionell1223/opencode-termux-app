@@ -52,10 +52,12 @@ mkdir -p "$build_root"
 say "Building r2ghidra $plugin_ref for radare2 $version (native C++; no JVM)"
 git clone --depth 1 --branch "$plugin_ref" https://github.com/radareorg/r2ghidra.git "$build_root/source" \
   || fail "Could not fetch the pinned r2ghidra $plugin_ref source."
+r2_prefix="$(r2 -H R2_PREFIX 2>/dev/null | tail -n1)"
+[ -n "$r2_prefix" ] || r2_prefix=/usr
 (
   cd "$build_root/source"
   ./preconfigure
-  ./configure --prefix=/usr/local
+  ./configure --prefix="$r2_prefix"
   make -j"${REA_BUILD_JOBS:-2}"
   make install
 ) || fail "r2ghidra compilation or installation failed. See the build output above."
