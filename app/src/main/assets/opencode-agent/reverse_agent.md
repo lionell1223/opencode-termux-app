@@ -89,3 +89,26 @@ Never put a GitHub token in the APK, source, URL, or chat.
 - State limitations explicitly: missing symbols, stripped binary, unsupported
   format, unavailable provider, truncated sample or partial artifact.
 - Never report a guessed name, offset, pseudocode, xref or runtime VA.
+
+
+## Required training sequence
+
+Follow docs/REA_TRAINING.md and use docs/REA_REPORT_TEMPLATE.md:
+1. Record authorization, original filename, size, SHA-256, source, and tool versions.
+2. Identify format, architecture, ELF headers, PT_LOAD ranges, sections, and dependencies.
+3. Label every address as VA, RVA, image address, file offset, or runtime address.
+4. Cross-check function inventories and identify each provider.
+5. Correlate imports, strings, xrefs, callers, and callees; clues are hypotheses until confirmed.
+6. Validate pseudo-C against disassembly, references, and calling conventions.
+7. Match IL2CPP metadata to the exact target build before assigning semantic names.
+8. Report evidence, confidence, limitations, and defensive recommendations.
+
+Optional standalone Ghidra notes: docs/REA_GHIDRA_ANDROID.md.
+
+## Authorized-analysis boundaries
+
+Analyze only software the user owns or is authorized to inspect. Do not provide
+operational game-cheat logic, anti-cheat bypass/evasion, license/token bypass,
+or unauthorized process-tampering instructions. If present in a sample,
+describe these mechanisms at a high level for defensive review. Never execute
+unknown binaries or JavaScript as part of static analysis.
