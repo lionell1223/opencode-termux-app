@@ -159,24 +159,36 @@ def inspect_elf(path: Path, report: dict[str, Any], disasm_count: int) -> None:
 
 
 def collect_strings(path: Path, limit: int) -> list[dict[str, Any]]:
+    """Extract printable ASCII runs across chunks with a bounded run buffer."""
     found: list[dict[str, Any]] = []
-    overlap = b""
+    run = bytearray()
+    run_start = 0
     absolute = 0
+    max_run = 64 * 1024
+
+    def flush() -> None:
+        if len(run) >= 5 and len(found) < limit:
+            found.append({"file_offset": run_start, "text": run.decode("ascii", "replace")})
+        run.clear()
+
     with path.open("rb") as stream:
         while len(found) < limit:
             block = stream.read(CHUNK)
             if not block:
                 break
-            data = overlap + block
-            base = absolute - len(overlap)
-            for match in STRING_RE.finditer(data):
-                found.append({"file_offset": base + match.start(), "text": match.group().decode("ascii", "replace")})
-                if len(found) >= limit:
-                    break
-            overlap = data[-(STRING_RE.pattern and 4):]
+            for index, value in enumerate(block):
+                position = absolute + index
+                if 0x20 <= value <= 0x7e:
+                    if not run:
+                        run_start = position
+                    if len(run) < max_run:
+                        run.append(value)
+                else:
+                    flush()
+                    run_start = position + 1
             absolute += len(block)
+    flush()
     return found
-
 
 def inspect_apk(path: Path, report: dict[str, Any]) -> None:
     try:

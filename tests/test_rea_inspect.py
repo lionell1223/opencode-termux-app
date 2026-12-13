@@ -45,6 +45,14 @@ class FormatDetectionTests(unittest.TestCase):
             strings = rea.collect_strings(path, 10)
             self.assertTrue(any(x["text"] == "cross-boundary-string" for x in strings))
 
+    def test_long_string_crosses_chunk_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "long.bin"
+            path.write_bytes(b"\\x00" * (rea.CHUNK - 50) + b"A" * 200 + b"\\x00")
+            strings = rea.collect_strings(path, 10)
+            self.assertTrue(any(x["text"] == "A" * 200 for x in strings))
+            self.assertEqual(next(x["file_offset"] for x in strings if x["text"] == "A" * 200), rea.CHUNK - 50)
+
     def test_va_to_file_offset(self):
         segments = [{"vaddr": 0x1000, "filesz": 0x200, "offset": 0x400}]
         self.assertEqual(rea.file_offset_for_va(segments, 0x1010), 0x410)
