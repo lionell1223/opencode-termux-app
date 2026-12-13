@@ -19,7 +19,7 @@ CASES: list[tuple[str, list[str], dict]] = [
      ["procedure_pseudo_code"], {"addr_hint": "0x204218"}),
     ("What calls the parser?",
      ["procedure_references"], {"addr_hint": "0x204218"}),
-    ("Inspect this APK's login flow",
+    ("Inspect this APK and its classes",
      ["inspect-android-package", "search-android-classes", "inspect-android-method"],
      {"apk_hint": True}),
     ("Search for anti-debug strings",
