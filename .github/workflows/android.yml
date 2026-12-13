@@ -79,7 +79,8 @@ jobs:
       # black-box CLI tests (argument validation, JSON, session persistence,
       # self-scan) actually run in CI. The Android arm64 build happens below.
       - name: Reverse-training routing test (REA)
-        run: python3 tests/test_reverse_training.py
+        run: |
+          python3 tests/test_reverse_training.py
           python3 tests/test_rea_training_docs.py
 
       - name: REA binary triage tests
