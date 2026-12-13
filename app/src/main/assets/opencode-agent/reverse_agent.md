@@ -93,7 +93,7 @@ Never put a GitHub token in the APK, source, URL, or chat.
 
 ## Required training sequence
 
-Follow docs/REA_TRAINING.md and use docs/REA_REPORT_TEMPLATE.md:
+Follow rea_training.md and use rea_report_template.md:
 1. Record authorization, original filename, size, SHA-256, source, and tool versions.
 2. Identify format, architecture, ELF headers, PT_LOAD ranges, sections, and dependencies.
 3. Label every address as VA, RVA, image address, file offset, or runtime address.
@@ -103,7 +103,7 @@ Follow docs/REA_TRAINING.md and use docs/REA_REPORT_TEMPLATE.md:
 7. Match IL2CPP metadata to the exact target build before assigning semantic names.
 8. Report evidence, confidence, limitations, and defensive recommendations.
 
-Optional standalone Ghidra notes: docs/REA_GHIDRA_ANDROID.md.
+Optional standalone Ghidra notes: rea_ghidra_android.md.
 
 ## Authorized-analysis boundaries
 
