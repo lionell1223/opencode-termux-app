@@ -9,6 +9,7 @@
     <string name="grant_storage">Grant file access for /sdcard</string>
     <string name="manage_storage">Manage file access</string>
     <string name="bootstrap_python">Bootstrap REA analysis tools</string>
+    <string name="open_remote_rea">Open remote REA analysis</string>
     <string name="resume_sessions">Resume terminal sessions</string>
     <string name="root_mode">Root mode (real chroot)</string>
     <string name="wake_lock">Keep CPU awake while sessions run</string>

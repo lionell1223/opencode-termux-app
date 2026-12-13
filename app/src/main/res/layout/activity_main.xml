@@ -106,6 +106,14 @@
             android:layout_height="wrap_content"
             android:text="@string/bootstrap_python" />
 
+
+        <Button
+            android:id="@+id/button_rea_remote"
+            style="@style/SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/open_remote_rea" />
+
         <Button
             android:id="@+id/button_resume"
             style="@style/PrimaryButton"

@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var shellButton: Button
     private lateinit var storageButton: Button
     private lateinit var bootstrapButton: Button
+    private lateinit var remoteReaButton: Button
     private lateinit var resumeButton: Button
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
@@ -52,6 +54,7 @@ class MainActivity : Activity() {
         shellButton = findViewById(R.id.button_open_shell)
         storageButton = findViewById(R.id.button_storage)
         bootstrapButton = findViewById(R.id.button_bootstrap_python)
+        remoteReaButton = findViewById(R.id.button_rea_remote)
         resumeButton = findViewById(R.id.button_resume)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
         wakeToggle = findViewById(R.id.wake_lock_toggle)
@@ -65,6 +68,7 @@ class MainActivity : Activity() {
         shellButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_SHELL) }
         storageButton.setOnClickListener { showStorageAccessDialog() }
         bootstrapButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_BOOTSTRAP) }
+        remoteReaButton.setOnClickListener { openRemoteReaWorkflow() }
         diagnosticsButton.setOnClickListener { showDiagnostics() }
         aboutButton.setOnClickListener { showAbout() }
         rootModeToggle.setOnCheckedChangeListener { _, checked ->
@@ -171,6 +175,7 @@ class MainActivity : Activity() {
         linuxButton.isEnabled = true
         shellButton.isEnabled = true
         bootstrapButton.isEnabled = true
+        remoteReaButton.isEnabled = true
         storageButton.text = if (StorageAccess.hasAccess(this)) {
             getString(R.string.manage_storage)
         } else {
@@ -205,6 +210,25 @@ class MainActivity : Activity() {
                     "and carries real risk: only enable it if you trust everything you run."
             )
             .setPositiveButton("I understand", null)
+            .show()
+    }
+
+
+    private fun openRemoteReaWorkflow() {
+        AlertDialog.Builder(this)
+            .setTitle("Remote REA analysis")
+            .setMessage(
+                "Deep Ghidra/JADX analysis runs on GitHub Actions. The target must be " +
+                    "reachable through a public HTTPS URL and is limited to 2 GiB. " +
+                    "The app does not upload private files or store a GitHub token. " +
+                    "After the workflow finishes, download its REA evidence artifact."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open workflow") { _, _ ->
+                val uri = Uri.parse("https://github.com/lionell1223/opencode-termux-app/actions/workflows/rea-remote.yml")
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    .onFailure { Toast.makeText(this, "Unable to open GitHub Actions: ${it.message}", Toast.LENGTH_LONG).show() }
+            }
             .show()
     }
 
