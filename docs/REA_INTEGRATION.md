@@ -1,5 +1,11 @@
 # REA Integration — Android triage + remote deep analysis
 
+The complete phased REA training is in [REA_TRAINING.md](REA_TRAINING.md).
+The supplied archive import map is in [REA_ARCHIVE_IMPORT.md](REA_ARCHIVE_IMPORT.md),
+and optional standalone Ghidra notes are in
+[REA_GHIDRA_ANDROID.md](REA_GHIDRA_ANDROID.md). Use
+[REA_REPORT_TEMPLATE.md](REA_REPORT_TEMPLATE.md) for consistent reports.
+
 ## Architecture
 
 - The APK is the OpenCode client and ships the reverse-engineering skill plus
@@ -72,6 +78,15 @@ It does not upload files, dispatch/poll a run, or download artifacts
 automatically. Private-file upload requires a separate authenticated storage
 integration. Never embed a GitHub token in the APK, source, workflow URL, or
 chat.
+
+## Agent training and authorization
+
+The installed reverse-engineering agent and skill route through the phased
+training in docs/REA_TRAINING.md. They preserve hashes, tool versions, address
+conventions, confidence, and evidence provenance. Analyze only software the
+user owns or is authorized to inspect. The training does not operationalize
+game cheats, anti-cheat evasion, auth/license bypasses, or unauthorized
+process tampering.
 
 ## MCP routing tools
 
