@@ -57,6 +57,11 @@ jobs:
       - name: Fetch and verify native OpenCode payload
         run: bash scripts/build-opencode-android.sh
 
+      - name: Validate REA shell scripts
+        run: |
+          set -euo pipefail
+          bash -n scripts/bootstrap-rea.sh scripts/setup-rea-proot.sh scripts/verify-rea.sh app/src/main/assets/opencode-agent/bin/rea-mcp.sh
+
       - name: Validate GitHub Actions workflows
         run: |
           set -euo pipefail
