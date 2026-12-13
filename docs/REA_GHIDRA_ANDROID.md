@@ -82,7 +82,17 @@ Only attempt a source build when:
   bootstrap paths and revalidate it after every Ghidra update.
 
 The archive lists a C++ compiler, make, bison, and flex as build prerequisites.
-Do not copy a decompiler binary from a different Ghidra release or architecture.
+For the exact matching source checkout, the documented build command is:
+
+```sh
+cd "$GHIDRA_SOURCE/Ghidra/Features/Decompiler/src/decompile/cpp"
+make -j2 ARCH_TYPE= ghidra_opt
+install -d "$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler/os/linux_arm_64"
+install -m 755 ghidra_opt "$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile"
+```
+
+Verify the path expected by the selected Ghidra build before launching. Do not
+copy a decompiler binary from a different Ghidra release or architecture.
 
 ## 4. Headless analysis and address conventions
 
