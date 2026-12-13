@@ -86,3 +86,21 @@ The Android ARM64 environment supports local triage and native r2ghidra
 function decompilation; it does not run the full Java-based Ghidra application. Remote workflow dispatch is manual; Android-side upload,
 dispatch, polling, and artifact download are not yet implemented. Full JADX
 and IL2CPP pipelines require separate verified providers.
+
+
+## Full REA training
+
+Follow the phased workflow in docs/REA_TRAINING.md: authorization and evidence
+intake, format triage, ELF address mapping, entry points, cross-checked
+function inventory, imports/strings capability mapping, function analysis,
+metadata matching, protection observations, APK/JS static inspection, and
+reproducible reporting. Use docs/REA_REPORT_TEMPLATE.md for reports.
+Optional standalone Android Ghidra notes are in docs/REA_GHIDRA_ANDROID.md.
+
+## Authorized-analysis boundaries
+
+Analyze only software the user owns or is authorized to inspect. Do not turn
+findings into game cheats, anti-cheat evasion, authentication/license bypass,
+stealth, or unauthorized process tampering. Describe such mechanisms at a
+defensive level without operational offsets, patches, or bypass steps.
+Never execute unknown binaries or JavaScript bundles.
