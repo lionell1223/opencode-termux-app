@@ -77,7 +77,7 @@ object ReaBootstrap {
         appendLine("        echo 'building Ghidra native decompiler for linux/arm64...'")
         appendLine("        if have apk; then apk add --no-cache build-base cmake bison flex || true;")
         appendLine("        elif have apt-get; then apt-get update && apt-get install -y build-essential cmake bison flex || true; fi")
-        appendLine("        ( cd \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp\" && JOBS=\$(nproc 2>/dev/null || echo 2); [ \"\$JOBS\" -gt 4 ] && JOBS=4; make -j\"\$JOBS\" ghidra_opt >/tmp/decompiler-build.log 2>&1 )")
+        appendLine("        ( cd \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp\" && JOBS=\$(nproc 2>/dev/null || echo 2); [ \"\$JOBS\" -gt 4 ] && JOBS=4; make ARCH_TYPE= -j\"\$JOBS\" ghidra_opt >/tmp/decompiler-build.log 2>&1 )")
         appendLine("        if [ -x \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt\" ]; then")
         appendLine("          mkdir -p \"\$(dirname \"\$DEC\")\"")
         appendLine("          cp \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt\" \"\$DEC\"")

@@ -109,7 +109,7 @@ if [ "$WITH_GHIDRA" = 1 ]; then
         elif have apt-get; then apt-get update && apt-get install -y build-essential cmake bison flex || warn "build deps failed"; fi
         (
           cd "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp" || exit 1
-          JOBS=$(nproc 2>/dev/null || echo 2); [ "$JOBS" -gt 4 ] && JOBS=4; make -j"$JOBS" ghidra_opt >/tmp/decompiler-build.log 2>&1
+          JOBS=$(nproc 2>/dev/null || echo 2); [ "$JOBS" -gt 4 ] && JOBS=4; make ARCH_TYPE= -j"$JOBS" ghidra_opt >/tmp/decompiler-build.log 2>&1
         )
         if [ -x "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt" ]; then
           mkdir -p "$(dirname "$DEC")"
