@@ -27,6 +27,7 @@ class NativeR2GhidraSetupTests(unittest.TestCase):
                 path.chmod(0o755)
 
             stub("apk", "exit 0\n")
+            stub("uname", "echo aarch64\n")
             stub("c++", "exit 0\n")
             stub(
                 "r2",
