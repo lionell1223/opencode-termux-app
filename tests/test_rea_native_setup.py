@@ -32,6 +32,7 @@ class NativeR2GhidraSetupTests(unittest.TestCase):
                 "r2",
                 'case "$*" in\n'
                 '  *"-v"*) echo "radare2 6.2.6";;\n'
+                '  *"-H R2_PREFIX"*) echo "/usr";;\n'
                 f'  *"pdg?"*) [ -f "{marker}" ] && echo "Usage: pdg  # Native Ghidra decompiler plugin";;\n'
                 "esac\n",
             )
