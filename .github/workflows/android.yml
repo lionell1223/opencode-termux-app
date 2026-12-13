@@ -67,6 +67,9 @@ jobs:
       - name: Reverse-training routing test (REA)
         run: python3 tests/test_reverse_training.py
 
+      - name: REA binary triage tests
+        run: python3 -m unittest discover -s tests -p 'test_rea_inspect.py' -v
+
       - name: Build host mem CLI and run CLI tests
         run: |
           set -euo pipefail
