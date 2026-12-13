@@ -247,7 +247,7 @@ object OpenCodeEnvironment {
         installAgent(
             "reverse_agent.md",
             "reverse_rea.md",
-            "REA reverse-engineering agent — binary/APK analysis via Ghidra/JADX MCP tools",
+            "REA reverse-engineering agent — binary/APK analysis via REA MCP and local/remote tools",
             "all"
         )
 
@@ -289,11 +289,11 @@ object OpenCodeEnvironment {
         val shouldWriteMcp = !managedJsonc.isFile ||
             existingJsonc.contains("OpenCode Termux") ||
             !existingJsonc.contains("\"rea\"") ||
-            !readyText.startsWith("v7-")
+            !readyText.startsWith("v8-")
         if (shouldWriteMcp) {
             val body =
                 "{\n" +
-                    "  // OpenCode Termux — REA MCP stdio MCP only: rea-agents mcp (no --toolset). v7.\n" +
+                    "  // OpenCode Termux — REA MCP stdio MCP only: rea-agents mcp (no --toolset). v8.\n" +
                     "  \"\$schema\": \"https://opencode.ai/config.json\",\n" +
                     "  \"mcp\": {\n" +
                     "    \"servers\": {\n" +
@@ -303,11 +303,8 @@ object OpenCodeEnvironment {
                     "        \"enabled\": true,\n" +
                     "        \"timeout\": 180000,\n" +
                     "        \"environment\": {\n" +
-                    "          \"GHIDRA_INSTALL_DIR\": \"/opt/ghidra12/ghidra_12.2_PUBLIC\",\n" +
-                    "          \"JAVA_HOME\": \"/usr/lib/jvm/java-17-openjdk\",\n" +
                     "          \"REA_MCP_CLIENT\": \"opencode\",\n" +
                     "          \"REA_MCP_TOOLSET\": \"core\",\n" +
-                    "          \"REA_ANALYSIS_PROVIDER\": \"ghidra\",\n" +
                     "          \"PROOT_LOADER\": \"${loaderFile.absolutePath}\",\n" +
                     "          \"PROOT_TMP_DIR\": \"${linuxTmp.absolutePath}\",\n" +
                     "          \"OPENCODE_ROOTFS\": \"${rootfsDir.absolutePath}\",\n" +
@@ -326,7 +323,7 @@ object OpenCodeEnvironment {
                     "}\n"
             managedJsonc.writeText(body)
         }
-        File(globalConfig, "REA_MCP_READY").writeText("v7-rea-mcp-stdio-only\n")
+        File(globalConfig, "REA_MCP_READY").writeText("v8-rea-mcp-stdio-only\n")
 
         // Drop stale script launcher that Android cannot exec and that looks for host npx.
         File(home, "bin/rea-mcp.sh").delete()

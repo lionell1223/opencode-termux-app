@@ -7,7 +7,7 @@ PATH="/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${H
 export PATH
 
 if [ -n "$REA_NPX" ] && [ -x "$REA_NPX" ]; then
-  exec "$REA_NPX" -y rea-agents@latest mcp "$@"
+  exec "$REA_NPX" -y rea-agents@7.1.0 mcp "$@"
 fi
 
 NPX=$(command -v npx 2>/dev/null || true)
@@ -22,10 +22,15 @@ if [ -z "$NPX" ]; then
   exit 127
 fi
 
-export GHIDRA_INSTALL_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
-export REA_ANALYSIS_PROVIDER="${REA_ANALYSIS_PROVIDER:-ghidra}"
+GHIDRA_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
+JAVA_DIR="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
+GHIDRA_DEC="$GHIDRA_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile"
+if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ] && [ -x "$GHIDRA_DEC" ] && [ -x "$JAVA_DIR/bin/java" ] && "$JAVA_DIR/bin/java" -version >/dev/null 2>&1; then
+  export GHIDRA_INSTALL_DIR="$GHIDRA_DIR" JAVA_HOME="$JAVA_DIR" REA_ANALYSIS_PROVIDER=ghidra
+else
+  unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME
+fi
 export REA_MCP_CLIENT="${REA_MCP_CLIENT:-opencode}"
 export REA_MCP_TOOLSET="${REA_MCP_TOOLSET:-core}"
 
-exec "$NPX" -y rea-agents@latest mcp "$@"
+exec "$NPX" -y rea-agents@7.1.0 mcp "$@"

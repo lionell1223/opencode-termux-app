@@ -187,6 +187,7 @@ object LinuxEnvironment {
         val rootfs = ensureRootfs(context, linuxDir, onProgress)
         writePkgShim(rootfs)
         writeBootstrapScript(rootfs)
+        installReaInspector(context, rootfs)
         ensureBindTargets(rootfs)
         val warnings = mutableListOf<String>()
 
@@ -219,6 +220,25 @@ object LinuxEnvironment {
             homeDir = homeDir,
             cacheDir = cacheDir
         )
+    }
+
+
+    private fun installReaInspector(context: Context, rootfs: File) {
+        val binDir = File(rootfs, "usr/local/bin")
+        ensureDirectory(binDir)
+        val inspector = File(binDir, "rea_inspect.py")
+        context.assets.open("opencode-agent/bin/rea_inspect.py").use { input ->
+            inspector.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (!inspector.setExecutable(true, false) && !inspector.canExecute()) {
+            throw IOException("Unable to install REA inspector: ${inspector.absolutePath}")
+        }
+        val launcher = File(binDir, "rea-inspect")
+        val launcherText = "#!/bin/sh\nexec python3 /usr/local/bin/rea_inspect.py \"\$@\"\n"
+        if (!launcher.isFile || launcher.readText() != launcherText) launcher.writeText(launcherText)
+        if (!launcher.setExecutable(true, false) && !launcher.canExecute()) {
+            throw IOException("Unable to install REA launcher: ${launcher.absolutePath}")
+        }
     }
 
     fun writePkgShim(rootfs: File) {

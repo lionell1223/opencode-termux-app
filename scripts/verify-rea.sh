@@ -1,48 +1,50 @@
 #!/usr/bin/env bash
 # REA health check for the OpenCode Termux Linux rootfs.
-# Run inside the Linux shell (proot):  bash scripts/verify-rea.sh
+# Run inside PRoot: bash scripts/verify-rea.sh
 set -u
-
 ok()   { echo "  OK   $*"; }
 bad()  { echo "  FAIL $*"; }
+warn() { echo "  WARN $*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
-
 echo "== REA environment =="
-echo "GHIDRA_INSTALL_DIR=${GHIDRA_INSTALL_DIR:-<unset>}"
-echo "JAVA_HOME=${JAVA_HOME:-<unset>}"
-
-# 1. procps (REA process-ownership / ADB tools)
 if ps -axo pid= >/dev/null 2>&1; then
-  ok "ps supports -axo ($(readlink -f /bin/ps 2>/dev/null))"
+  ok "procps supports ps -axo ($(readlink -f /bin/ps 2>/dev/null || echo /bin/ps))"
 else
-  bad "ps lacks -axo; run scripts/bootstrap-rea.sh (procps)"
+  bad "ps lacks -axo; run scripts/bootstrap-rea.sh"
 fi
-
-# 2. Node + REA
 if have node; then ok "node $(node --version)"; else bad "node missing"; fi
+if have npm; then ok "npm $(npm --version)"; else bad "npm missing"; fi
 if have rea-agents; then
-  ok "rea-agents $(rea-agents --version 2>/dev/null) at $(command -v rea-agents)"
+  version="$(rea-agents --version 2>/dev/null || true)"
+  ok "rea-agents $version at $(command -v rea-agents)"
+  case "$version" in *7.1.0*) ;; *) warn "expected pinned rea-agents 7.1.0; run REA bootstrap" ;; esac
 else
   bad "rea-agents missing; run scripts/bootstrap-rea.sh"
 fi
-
-# 3. Java + Ghidra
-if have java; then ok "java $(java -version 2>&1 | head -1)"; else bad "java missing (--with-ghidra)"; fi
-GH="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
-if [ -x "$GH/support/analyzeHeadless" ]; then ok "ghidra $GH"; else bad "ghidra missing at $GH"; fi
+if have rea-inspect; then
+  ok "rea-inspect at $(command -v rea-inspect)"
+else
+  bad "rea-inspect missing; update/reopen the app so its asset is installed"
+fi
+if have python3; then
+  ok "python $(python3 --version 2>&1)"
+  if python3 -c 'import elftools, capstone' >/dev/null 2>&1; then
+    ok "pyelftools + Capstone available"
+  else
+    warn "optional pyelftools/Capstone unavailable; base inspector still works"
+  fi
+else
+  bad "python3 missing"
+fi
+GH="\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
 DEC="$GH/Ghidra/Features/Decompiler/os/linux_arm_64/decompile"
-if [ -x "$DEC" ]; then ok "native decompiler $DEC"; else bad "arm64 decompiler missing at $DEC"; fi
-
-# 4. REA doctor summary (name + ok), best effort
+if [ -x "$GH/support/analyzeHeadless" ] && [ -x "$DEC" ] && have java && java -version >/dev/null 2>&1; then
+  ok "local ARM64 Ghidra provider available"
+else
+  ok "local Ghidra provider disabled; use remote GitHub Actions analysis"
+fi
 if have rea-agents; then
   echo "== rea-agents doctor =="
-  rea-agents doctor --json 2>/dev/null | python3 -c '
-import json,sys
-try: d=json.load(sys.stdin)
-except Exception: print("  (doctor output not JSON)"); sys.exit(0)
-for c in d.get("checks", []):
-    print(("  OK   " if c.get("ok") else "  FAIL ") + c.get("name","?") + (" - " + str(c.get("detail")) if c.get("detail") else ""))
-' || echo "  (doctor failed)"
+  rea-agents doctor --json 2>/dev/null || warn "rea-agents doctor unavailable"
 fi
-
 echo "== done =="

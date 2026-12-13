@@ -57,6 +57,20 @@ jobs:
       - name: Fetch and verify native OpenCode payload
         run: bash scripts/build-opencode-android.sh
 
+      - name: Validate REA shell scripts
+        run: |
+          set -euo pipefail
+          bash -n scripts/bootstrap-rea.sh scripts/setup-rea-proot.sh scripts/verify-rea.sh app/src/main/assets/opencode-agent/bin/rea-mcp.sh
+
+      - name: Validate GitHub Actions workflows
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/actionlint.tar.gz"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/android.yml .github/workflows/rea-remote.yml
+
       # JVM unit tests only: no device, root, PRoot or network-install tests.
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
@@ -66,6 +80,9 @@ jobs:
       # self-scan) actually run in CI. The Android arm64 build happens below.
       - name: Reverse-training routing test (REA)
         run: python3 tests/test_reverse_training.py
+
+      - name: REA binary triage tests
+        run: python3 -m unittest discover -s tests -p 'test_rea_*.py' -v
 
       - name: Build host mem CLI and run CLI tests
         run: |
@@ -84,7 +101,7 @@ jobs:
           set -euo pipefail
           ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
           if [ -z "$ndk_root" ]; then
-            ndk_root="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n1 || true)"
+            ndk_root="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | sort -V | tail -n1 || true)"
           fi
           if [ -z "$ndk_root" ]; then
             sdkmanager_bin="$(command -v sdkmanager || true)"
