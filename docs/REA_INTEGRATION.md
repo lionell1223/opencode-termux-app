@@ -1,10 +1,14 @@
 # REA Integration — Android triage + remote deep analysis
 
-The complete phased REA training is in [REA_TRAINING.md](REA_TRAINING.md).
-The supplied archive import map is in [REA_ARCHIVE_IMPORT.md](REA_ARCHIVE_IMPORT.md),
-and optional standalone Ghidra notes are in
-[REA_GHIDRA_ANDROID.md](REA_GHIDRA_ANDROID.md). Use
-[REA_REPORT_TEMPLATE.md](REA_REPORT_TEMPLATE.md) for consistent reports.
+Primary training (full method + field experience):
+[CHEAT_LIB_TRAINING.md](CHEAT_LIB_TRAINING.md),
+[EXPERIENCE_GUIDE_2_SO.md](EXPERIENCE_GUIDE_2_SO.md),
+[GHIDRA_SETUP.md](GHIDRA_SETUP.md).
+
+Older sanitized set (secondary): [REA_TRAINING.md](REA_TRAINING.md),
+[REA_ARCHIVE_IMPORT.md](REA_ARCHIVE_IMPORT.md),
+[REA_GHIDRA_ANDROID.md](REA_GHIDRA_ANDROID.md).
+Use [REA_REPORT_TEMPLATE.md](REA_REPORT_TEMPLATE.md) for formal reports.
 
 ## Architecture
 
