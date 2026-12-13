@@ -1,0 +1,55 @@
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+SPEC = importlib.util.spec_from_file_location("rea_inspect", Path(__file__).parents[1] / "scripts" / "rea_inspect.py")
+rea = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(rea)
+
+
+class FormatDetectionTests(unittest.TestCase):
+    def test_elf64_arm64(self):
+        head = bytearray(64)
+        head[:7] = b"\x7fELF\x02\x01\x01"
+        head[18:20] = (183).to_bytes(2, "little")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "libsample.so"
+            path.write_bytes(head)
+            self.assertEqual(rea.detect_format(bytes(head), path), ("ELF64-little", "aarch64"))
+
+    def test_wasm_and_pe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "module.bin"
+            self.assertEqual(rea.detect_format(b"\x00asm\x01\x00\x00\x00", path)[0], "WebAssembly")
+            self.assertEqual(rea.detect_format(b"MZ" + b"\x00" * 10, path)[0], "PE/DOS")
+
+    def test_apk_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.apk"
+            import zipfile
+            with zipfile.ZipFile(path, "w") as zf:
+                zf.writestr("AndroidManifest.xml", b"manifest")
+                zf.writestr("classes.dex", b"dex\n035\0")
+                zf.writestr("lib/arm64-v8a/libsample.so", b"\x7fELF")
+            result = rea.analyze(path, strings_limit=0)
+            self.assertEqual(result["target"]["format"], "APK/ZIP")
+            self.assertEqual(result["apk"]["dex_files"], ["classes.dex"])
+            self.assertIn("lib/arm64-v8a/libsample.so", result["apk"]["native_libraries"])
+
+    def test_strings_cross_chunk_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "large.bin"
+            path.write_bytes(b"\x00" * (rea.CHUNK - 2) + b"cross-boundary-string" + b"\x00")
+            strings = rea.collect_strings(path, 10)
+            self.assertTrue(any(x["text"] == "cross-boundary-string" for x in strings))
+
+    def test_va_to_file_offset(self):
+        segments = [{"vaddr": 0x1000, "filesz": 0x200, "offset": 0x400}]
+        self.assertEqual(rea.file_offset_for_va(segments, 0x1010), 0x410)
+        self.assertIsNone(rea.file_offset_for_va(segments, 0x1300))
+
+
+if __name__ == "__main__":
+    unittest.main()
