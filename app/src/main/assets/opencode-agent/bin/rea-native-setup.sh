@@ -27,7 +27,7 @@ have git || fail "git is required to build r2ghidra."
 have make || fail "make is required to build r2ghidra."
 have c++ || have g++ || have clang++ || fail "No C++ compiler is available."
 
-version="$(r2 -v 2>/dev/null | sed -n '1s/^[^0-9]*\([0-9][0-9.]*\).*/\1/p')"
+version="$(r2 -v 2>/dev/null | sed -n '1{s/^radare2[[:space:]]\+//; s/^v//; s/\([0-9][0-9.]*\).*/\1/p;}')"
 [ -n "$version" ] || fail "Could not determine the installed radare2 version."
 major="${version%%.*}"
 rest="${version#*.}"
