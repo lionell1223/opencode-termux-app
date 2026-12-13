@@ -36,13 +36,22 @@ if have python3; then
 else
   bad "python3 missing"
 fi
-GH="\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
-DEC="$GH/Ghidra/Features/Decompiler/os/linux_arm_64/decompile"
-if [ -x "$GH/support/analyzeHeadless" ] && [ -x "$DEC" ] && have java && java -version >/dev/null 2>&1; then
-  ok "local ARM64 Ghidra provider available"
+if have r2; then
+  ok "radare2 $(r2 -v 2>/dev/null | head -n1)"
+  if r2 -q -c 'pdg?' -- /dev/null 2>&1 | grep -Fq 'Native Ghidra decompiler plugin'; then
+    ok "r2ghidra native decompiler loaded (pdg)"
+  else
+    bad "r2ghidra pdg command unavailable; run /usr/local/bin/rea-native-setup"
+  fi
 else
-  ok "local Ghidra provider disabled; use remote GitHub Actions analysis"
+  bad "radare2 missing; run /usr/local/bin/rea-native-setup"
 fi
+if have rea-decompile; then
+  ok "rea-decompile helper installed"
+else
+  bad "rea-decompile helper missing; update/reopen the app"
+fi
+ok "No local JVM/Ghidra is required; remote Ghidra remains available for full headless analysis."
 if have rea-agents; then
   echo "== rea-agents doctor =="
   rea-agents doctor --json 2>/dev/null || warn "rea-agents doctor unavailable"
