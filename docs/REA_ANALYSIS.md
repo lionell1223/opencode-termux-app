@@ -10,12 +10,14 @@ optional Python parser/disassembler packages.
 Examples from the Linux shell:
 
 ```sh
-rea-inspect /sdcard/Download/libtarget.so --json --strings 1000 --disassemble 100
-rea-inspect /sdcard/Download/target.apk --json --strings 0
-rea-inspect /sdcard/Download/index.android.bundle --json --strings 500
+mkdir -p "$HOME/targets"
+# Copy or bind-mount the target into a guest-visible path first.
+rea-inspect "$HOME/targets/libtarget.so" --json --strings 1000 --disassemble 100
+rea-inspect "$HOME/targets/target.apk" --json --strings 0
+rea-inspect "$HOME/targets/index.android.bundle" --json --strings 500
 ```
 
-The inspector streams SHA-256 and printable-string extraction, detects
+Android shared storage is not automatically visible inside PRoot. Copy or bind-mount targets into a guest-visible directory such as `$HOME/targets` first. The inspector streams SHA-256 and printable-string extraction, detects
 ELF/PE/Mach-O/WASM/APK/ZIP/DEX/JavaScript, inventories APK DEX/native-library
 and JavaScript assets, and uses bounded static heuristics to identify common
 JS bundlers/imports/source maps. Optional pyelftools and Capstone provide ELF

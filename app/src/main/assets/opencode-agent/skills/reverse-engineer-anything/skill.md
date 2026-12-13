@@ -11,7 +11,7 @@ decompilation, RVA and file-offset questions.
 
 ## First-pass local triage
 
-For files visible inside the Linux PRoot guest, run:
+For files visible inside the Linux PRoot guest, run. Android shared storage is not automatically visible inside PRoot; copy or bind-mount files into a guest-visible directory first:
 
 ```sh
 rea-inspect /path/to/target --json --strings 1000
