@@ -60,7 +60,7 @@ jobs:
       - name: Validate REA shell scripts
         run: |
           set -euo pipefail
-          bash -n scripts/bootstrap-rea.sh scripts/setup-rea-proot.sh scripts/verify-rea.sh app/src/main/assets/opencode-agent/bin/rea-mcp.sh
+          bash -n scripts/bootstrap-rea.sh scripts/setup-rea-proot.sh scripts/verify-rea.sh app/src/main/assets/opencode-agent/bin/rea-mcp.sh app/src/main/assets/opencode-agent/bin/rea-native-setup.sh app/src/main/assets/opencode-agent/bin/rea-decompile
 
       - name: Validate GitHub Actions workflows
         run: |
@@ -79,7 +79,9 @@ jobs:
       # black-box CLI tests (argument validation, JSON, session persistence,
       # self-scan) actually run in CI. The Android arm64 build happens below.
       - name: Reverse-training routing test (REA)
-        run: python3 tests/test_reverse_training.py
+        run: |
+          python3 tests/test_reverse_training.py
+          python3 tests/test_rea_training_docs.py
 
       - name: REA binary triage tests
         run: python3 -m unittest discover -s tests -p 'test_rea_*.py' -v

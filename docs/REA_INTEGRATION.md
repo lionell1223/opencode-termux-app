@@ -1,15 +1,21 @@
 # REA Integration — Android triage + remote deep analysis
 
+The complete phased REA training is in [REA_TRAINING.md](REA_TRAINING.md).
+The supplied archive import map is in [REA_ARCHIVE_IMPORT.md](REA_ARCHIVE_IMPORT.md),
+and optional standalone Ghidra notes are in
+[REA_GHIDRA_ANDROID.md](REA_GHIDRA_ANDROID.md). Use
+[REA_REPORT_TEMPLATE.md](REA_REPORT_TEMPLATE.md) for consistent reports.
+
 ## Architecture
 
 - The APK is the OpenCode client and ships the reverse-engineering skill plus
   the local `rea-inspect` Python tool.
 - The Alpine PRoot guest hosts Node.js, the pinned `rea-agents@7.1.0` MCP
   server, procps, and optional pyelftools/Capstone.
-- Android ARM64 is used for bounded local triage. Standard Ghidra releases do
-  not provide the required ARM64 native decompiler, and Android W^X/JIT
-  restrictions can prevent Java from running. Do not try to build or force
-  that provider on-device.
+- Android ARM64 uses radare2 plus r2ghidra for local native decompilation.
+  r2ghidra embeds the Ghidra decompiler engine as C++ and does not need Java.
+  Standalone Ghidra remains remote on x86_64 GitHub Actions because the local
+  Android/PRoot JVM can fail under Android executable-memory restrictions.
 - Deep analysis runs on an x86_64 GitHub Actions runner: Ghidra 12.2 for
   native binaries, JADX 1.5.1 for APK Java/DEX, and static-only heuristics
   for JavaScript bundles.
@@ -17,8 +23,9 @@
 ## Bootstrap
 
 Tap **Bootstrap REA analysis tools** in the app. This installs Node/npm,
-`rea-agents@7.1.0`, procps, and optional Python analysis packages. The app
-also copies `rea-inspect` into `/usr/local/bin` in the PRoot guest.
+`rea-agents@7.1.0`, procps, optional Python analysis packages, radare2,
+native build dependencies, and r2ghidra. The app also copies `rea-inspect`,
+`rea-native-setup`, and `rea-decompile` into `/usr/local/bin` in the PRoot guest.
 
 Verify from the Linux shell:
 
@@ -39,6 +46,8 @@ bind-mount targets into a guest-visible folder (for example
 rea-inspect "$HOME/targets/libtarget.so" --json --strings 1000 --disassemble 100
 rea-inspect "$HOME/targets/target.apk" --json --strings 0
 rea-inspect "$HOME/targets/index.android.bundle" --json --strings 500
+r2 -A -q -c 'afl' -- "$HOME/targets/libtarget.so"
+rea-decompile "$HOME/targets/libtarget.so" 0x1234
 ```
 
 The inspector streams SHA-256 and strings with output caps; identifies ELF,
@@ -70,6 +79,15 @@ automatically. Private-file upload requires a separate authenticated storage
 integration. Never embed a GitHub token in the APK, source, workflow URL, or
 chat.
 
+## Agent training and authorization
+
+The installed reverse-engineering agent and skill route through the phased
+training in docs/REA_TRAINING.md. They preserve hashes, tool versions, address
+conventions, confidence, and evidence provenance. Analyze only software the
+user owns or is authorized to inspect. The training does not operationalize
+game cheats, anti-cheat evasion, auth/license bypasses, or unauthorized
+process tampering.
+
 ## MCP routing tools
 
 Use the configured REA core toolset for supported local provider operations:
@@ -77,8 +95,9 @@ Use the configured REA core toolset for supported local provider operations:
 `list_procedures`, `procedure_references`, `list_strings`, `open_binary`,
 `batch_decompile`, `get_call_graph`, and `find_xrefs_to_name`.
 
-If the local Ghidra provider is not available, use `rea-inspect` locally and
-the remote Actions workflow for deep decompilation. Do not claim that remote
+Use `rea-decompile FILE ADDRESS` or radare2's `pdg` command for local native
+function decompilation. If local r2ghidra is not available or deeper project
+analysis is needed, use the remote Actions workflow for full Ghidra analysis. Do not claim that remote
 Actions results are available as live MCP tools.
 
 ## Evidence and address rules

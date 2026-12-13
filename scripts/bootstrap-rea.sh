@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # REA bootstrap for the Alpine PRoot guest.
-# Local ARM64 triage is lightweight; Ghidra decompilation is delegated to CI.
+# Android ARM64 uses local native r2ghidra (no JVM); full Ghidra is remote.
 set -u
 export PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PIP_DEFAULT_TIMEOUT=60
 
@@ -9,7 +9,6 @@ say() { printf '== %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 
 say "OpenCode Termux REA bootstrap"
-GHIDRA_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
 printf 'architecture: %s\n' "$(uname -m 2>/dev/null || echo unknown)"
 
 if ! ps -axo pid= >/dev/null 2>&1 && have apk; then
@@ -49,7 +48,18 @@ do
   grep -Fqx "$line" "$RC" 2>/dev/null || echo "$line" >> "$RC"
 done
 
-if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ] && [ -x "$GHIDRA_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; say "Local Ghidra provider: available"; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' "$RC" 2>/dev/null || true; say "Local triage ready. Ghidra is remote on x86_64 GitHub Actions."; fi
+# r2ghidra embeds the native C++ decompiler engine and does not need Java.
+unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME
+if [ -x /usr/local/bin/rea-native-setup ]; then
+  /usr/local/bin/rea-native-setup || warn "native r2ghidra setup failed; remote Ghidra remains available"
+else
+  warn "rea-native-setup is missing; update/reopen the app to install its asset"
+fi
+if have r2 && r2 -q -c 'pdg?' -- /dev/null 2>&1 | grep -Fq 'Native Ghidra decompiler plugin'; then
+  say "native r2ghidra: ready (pdg)"
+else
+  warn "native r2ghidra unavailable; use remote Ghidra workflow"
+fi
 if have rea-agents; then
   rea-agents --version 2>/dev/null || true
   rea-agents doctor --json 2>/dev/null || true

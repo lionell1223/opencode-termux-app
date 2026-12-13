@@ -340,6 +340,12 @@ The Linux path additionally sets `PROOT_LOADER`, `PROOT_TMP_DIR`, guest
 
 ## Documentation
 
+- [REA reverse-engineering training](docs/REA_TRAINING.md)
+- [REA Android/PRoot standalone Ghidra notes](docs/REA_GHIDRA_ANDROID.md)
+- [REA report template](docs/REA_REPORT_TEMPLATE.md)
+- [REA archive import notes](docs/REA_ARCHIVE_IMPORT.md)
+- [REA integration](docs/REA_INTEGRATION.md)
+- [REA local and remote analysis](docs/REA_ANALYSIS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Building the native OpenCode payload](docs/BUILDING_OPENCODE.md)
 - [PRoot Linux environment](docs/LINUX_ENVIRONMENT.md)

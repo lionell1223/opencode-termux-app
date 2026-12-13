@@ -1,0 +1,28 @@
+#!/bin/sh
+# Decompile one function using the native r2ghidra pdg command.
+set -eu
+if [ "$#" -ne 2 ]; then
+  echo "Usage: rea-decompile <binary-or-so> <function-address-hex>" >&2
+  echo "Find addresses with: r2 -A -q -c 'afl' -- <binary-or-so>" >&2
+  exit 2
+fi
+target="$1"
+address="$2"
+[ -r "$target" ] || { echo "rea-decompile: target is not readable: $target" >&2; exit 2; }
+case "$address" in
+  0x[0-9a-fA-F]*) digits="${address#0x}" ;;
+  [0-9a-fA-F]*) digits="$address" ;;
+  *) echo "rea-decompile: address must be hexadecimal" >&2; exit 2 ;;
+esac
+case "$digits" in
+  ''|*[!0-9a-fA-F]*) echo "rea-decompile: invalid hexadecimal address" >&2; exit 2 ;;
+esac
+if ! command -v r2 >/dev/null 2>&1; then
+  echo "rea-decompile: radare2 is not installed; run Bootstrap REA analysis tools" >&2
+  exit 127
+fi
+if ! r2 -q -c 'pdg?' -- /dev/null 2>&1 | grep -Fq 'Native Ghidra decompiler plugin'; then
+  echo "rea-decompile: r2ghidra is not ready; run /usr/local/bin/rea-native-setup" >&2
+  exit 1
+fi
+exec r2 -A -q -c "af @ 0x$digits; pdg @ 0x$digits" -- "$target"
