@@ -14,7 +14,7 @@ for arg in "$@"; do
 done
 
 GHIDRA_DEFAULT="/opt/ghidra12/ghidra_12.2_PUBLIC"
-JAVA_DEFAULT="/usr/lib/jvm/java-17-openjdk"
+JAVA_DEFAULT="/usr/lib/jvm/java-25-openjdk"
 export GHIDRA_INSTALL_DIR="${GHIDRA_INSTALL_DIR:-$GHIDRA_DEFAULT}"
 export JAVA_HOME="${JAVA_HOME:-$JAVA_DEFAULT}"
 export REA_ANALYSIS_PROVIDER="${REA_ANALYSIS_PROVIDER:-ghidra}"

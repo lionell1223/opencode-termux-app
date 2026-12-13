@@ -24,7 +24,7 @@ for arg in "$@"; do
 done
 
 GHIDRA_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
-JAVA_DIR="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
+JAVA_DIR="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
 GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"
 
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -80,8 +80,8 @@ fi
 if [ "$WITH_GHIDRA" = 1 ]; then
   if ! have java; then
     say "installing OpenJDK 17 + unzip + curl"
-    if have apk; then apk add --no-cache openjdk17-jdk unzip curl || warn "jdk install failed"
-    elif have apt-get; then apt-get update && apt-get install -y openjdk-17-jdk unzip curl || warn "jdk install failed"
+    if have apk; then apk add --no-cache openjdk25-jdk unzip curl || warn "jdk install failed"
+    elif have apt-get; then apt-get update && apt-get install -y openjdk-25-jdk unzip curl || warn "jdk install failed"
     fi
   fi
   if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ]; then
@@ -109,11 +109,11 @@ if [ "$WITH_GHIDRA" = 1 ]; then
         elif have apt-get; then apt-get update && apt-get install -y build-essential cmake bison flex || warn "build deps failed"; fi
         (
           cd "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp" || exit 1
-          make -j"$(nproc 2>/dev/null || echo 2)" >/tmp/decompiler-build.log 2>&1
+          JOBS=$(nproc 2>/dev/null || echo 2); [ "$JOBS" -gt 4 ] && JOBS=4; make -j"$JOBS" ghidra_opt >/tmp/decompiler-build.log 2>&1
         )
-        if [ -x "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/decompile" ]; then
+        if [ -x "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt" ]; then
           mkdir -p "$(dirname "$DEC")"
-          cp "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/decompile" "$DEC"
+          cp "$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt" "$DEC"
           chmod +x "$DEC"
           echo "decompiler: $DEC"
         else

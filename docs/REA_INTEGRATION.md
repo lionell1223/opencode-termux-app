@@ -31,7 +31,7 @@
 | Node.js | `^22.23.4` **or** `^24.22.1` **or** `>=26.12.1` (Node 23 / 25 unsupported) |
 | npm | Required (ships with Node) |
 | procps | **Required for ADB / capture tools.** BusyBox `ps` rejects `ps -axo ...`, which disables REA's process-ownership provider (`capability_unavailable`). `apk add procps`, then ensure `/bin/ps` resolves to `/usr/bin/ps`. |
-| Java | **17** (`JAVA_HOME=/usr/lib/jvm/java-17-openjdk`) |
+| Java | **25+** (`JAVA_HOME=/usr/lib/jvm/java-25-openjdk`) |
 | Ghidra | Install under `/opt/ghidra12/ghidra_12.2_PUBLIC`; `support/analyzeHeadless` must exist |
 | JADX | Optional; needed only for APK workflows |
 | Env | `GHIDRA_INSTALL_DIR`, `JAVA_HOME`, `REA_ANALYSIS_PROVIDER=ghidra` |
@@ -57,7 +57,7 @@ Persist in `~/.bashrc`:
 
 ```bash
 export GHIDRA_INSTALL_DIR=/opt/ghidra12/ghidra_12.2_PUBLIC
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
 export REA_ANALYSIS_PROVIDER=ghidra
 ```
 

@@ -10,7 +10,7 @@ package dev.opencode.termux
  *    Java and Ghidra are not part of the base rootfs.
  *
  * Default run is fast (procps + rea-agents + env). Set REA_BOOTSTRAP_GHIDRA=1 to
- * also install OpenJDK 17 and Ghidra 12.2 (~600 MB download, several minutes).
+ * also install OpenJDK 25+ and Ghidra 12.2 (~600 MB download, several minutes).
  */
 object ReaBootstrap {
     const val GUEST_PATH = "/home/opencode/.opencode/bootstrap-rea.sh"
@@ -18,11 +18,11 @@ object ReaBootstrap {
     val SCRIPT: String = buildString {
         appendLine("#!/bin/bash")
         appendLine("set -u")
-        appendLine("# REA bootstrap: procps, rea-agents, env; optional JDK 17 + Ghidra.")
+        appendLine("# REA bootstrap: procps, rea-agents, env; optional JDK 25+ + Ghidra.")
         appendLine("echo '== OpenCode Termux REA bootstrap =='")
         appendLine("have() { command -v \"\$1\" >/dev/null 2>&1; }")
         appendLine("GHIDRA_DIR=\"\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}\"")
-        appendLine("JAVA_DIR=\"\${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}\"")
+        appendLine("JAVA_DIR=\"\${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}\"")
         appendLine("GHIDRA_URL='https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip'")
         appendLine("")
         appendLine("# 1. procps: REA process-ownership runs 'ps -axo'; busybox ps rejects it.")
@@ -57,8 +57,8 @@ object ReaBootstrap {
         appendLine("if [ \"\${REA_BOOTSTRAP_GHIDRA:-0}\" = 1 ]; then")
         appendLine("  if ! have java; then")
         appendLine("    echo 'installing OpenJDK 17...'")
-        appendLine("    if have apk; then apk add --no-cache openjdk17-jdk unzip curl || true;")
-        appendLine("    elif have apt-get; then apt-get update && apt-get install -y openjdk-17-jdk unzip curl || true; fi")
+        appendLine("    if have apk; then apk add --no-cache openjdk25-jdk unzip curl || true;")
+        appendLine("    elif have apt-get; then apt-get update && apt-get install -y openjdk-25-jdk unzip curl || true; fi")
         appendLine("  fi")
         appendLine("  if [ ! -x \"\$GHIDRA_DIR/support/analyzeHeadless\" ]; then")
         appendLine("    echo 'downloading Ghidra 12.2 (about 400 MB)...'")
@@ -77,10 +77,10 @@ object ReaBootstrap {
         appendLine("        echo 'building Ghidra native decompiler for linux/arm64...'")
         appendLine("        if have apk; then apk add --no-cache build-base cmake bison flex || true;")
         appendLine("        elif have apt-get; then apt-get update && apt-get install -y build-essential cmake bison flex || true; fi")
-        appendLine("        ( cd \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp\" && make -j\"\$(nproc 2>/dev/null || echo 2)\" >/tmp/decompiler-build.log 2>&1 )")
-        appendLine("        if [ -x \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/decompile\" ]; then")
+        appendLine("        ( cd \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp\" && JOBS=\$(nproc 2>/dev/null || echo 2); [ \"\$JOBS\" -gt 4 ] && JOBS=4; make -j\"\$JOBS\" ghidra_opt >/tmp/decompiler-build.log 2>&1 )")
+        appendLine("        if [ -x \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt\" ]; then")
         appendLine("          mkdir -p \"\$(dirname \"\$DEC\")\"")
-        appendLine("          cp \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/decompile\" \"\$DEC\"")
+        appendLine("          cp \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/src/decompile/cpp/ghidra_opt\" \"\$DEC\"")
         appendLine("          chmod +x \"\$DEC\"")
         appendLine("        else")
         appendLine("          echo 'WARN: decompiler build failed; see /tmp/decompiler-build.log' >&2")
