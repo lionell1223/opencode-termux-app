@@ -34,7 +34,7 @@ class FormatDetectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "module.bin"
             self.assertEqual(rea.detect_format(b"\x00asm\x01\x00\x00\x00", path)[0], "WebAssembly")
-            self.assertEqual(rea.detect_format(b"MZ" + b"\x00" * 10, path)[0], "PE/DOS")
+            self.assertEqual(rea.detect_format(b"MZ" + b"\x00" * 10, path)[0], "DOS executable")
 
     def test_apk_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:
