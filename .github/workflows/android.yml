@@ -83,7 +83,6 @@ jobs:
 
       - name: REA binary triage tests
         run: python3 -m unittest discover -s tests -p 'test_rea_*.py' -v
-          python3 tests/test_rea_native_setup.py
 
       - name: Build host mem CLI and run CLI tests
         run: |
