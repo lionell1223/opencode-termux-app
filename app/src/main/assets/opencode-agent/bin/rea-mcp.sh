@@ -22,9 +22,13 @@ if [ -z "$NPX" ]; then
   exit 127
 fi
 
-export GHIDRA_INSTALL_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
-export REA_ANALYSIS_PROVIDER="${REA_ANALYSIS_PROVIDER:-ghidra}"
+GHIDRA_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
+JAVA_DIR="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
+if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ] && [ -x "$JAVA_DIR/bin/java" ] && "$JAVA_DIR/bin/java" -version >/dev/null 2>&1; then
+  export GHIDRA_INSTALL_DIR="$GHIDRA_DIR" JAVA_HOME="$JAVA_DIR" REA_ANALYSIS_PROVIDER=ghidra
+else
+  unset REA_ANALYSIS_PROVIDER
+fi
 export REA_MCP_CLIENT="${REA_MCP_CLIENT:-opencode}"
 export REA_MCP_TOOLSET="${REA_MCP_TOOLSET:-core}"
 

@@ -32,10 +32,10 @@ object ReaBootstrap {
         appendLine("")
         appendLine("# Stable REA MCP environment; Ghidra runs on the remote x86_64 Actions runner.")
         appendLine("RC=\"\$HOME/.bashrc\"; touch \"\$RC\"")
-        appendLine("for line in 'export REA_ANALYSIS_PROVIDER=ghidra' 'export REA_MCP_CLIENT=opencode' 'export REA_MCP_TOOLSET=core'; do")
+        appendLine("for line in 'export REA_MCP_CLIENT=opencode' 'export REA_MCP_TOOLSET=core'; do")
         appendLine("  grep -Fqx \"\$line\" \"\$RC\" 2>/dev/null || echo \"\$line\" >> \"\$RC\"")
         appendLine("done")
-        appendLine("echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'")
+        appendLine("if [ -x \"\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}/support/analyzeHeadless\" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; echo 'Local Ghidra provider: available'; else unset REA_ANALYSIS_PROVIDER; echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'; fi")
         appendLine("if have rea-agents; then rea-agents --version 2>/dev/null || true; rea-agents doctor --json 2>/dev/null || true; else echo 'WARN: rea-agents is not installed' >&2; fi")
     }
 }

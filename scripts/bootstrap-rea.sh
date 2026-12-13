@@ -42,14 +42,13 @@ fi
 RC="$HOME/.bashrc"
 touch "$RC"
 for line in \
-  'export REA_ANALYSIS_PROVIDER=ghidra' \
   'export REA_MCP_CLIENT=opencode' \
   'export REA_MCP_TOOLSET=core'
 do
   grep -Fqx "$line" "$RC" 2>/dev/null || echo "$line" >> "$RC"
 done
 
-say "Local triage ready. Ghidra is remote on x86_64 GitHub Actions."
+if [ -x "${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}/support/analyzeHeadless" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; say "Local Ghidra provider: available"; else unset REA_ANALYSIS_PROVIDER; say "Local triage ready. Ghidra is remote on x86_64 GitHub Actions."; fi
 if have rea-agents; then
   rea-agents --version 2>/dev/null || true
   rea-agents doctor --json 2>/dev/null || true
