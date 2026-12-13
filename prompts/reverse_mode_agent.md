@@ -57,8 +57,8 @@ explain the error and the next concrete step.
 When the request targets a `.so`, ELF, APK, decompilation, xrefs, offset tables,
 hooks, license gates, or Ghidra/JADX work:
 
-- Primary method: `docs/CHEAT_LIB_TRAINING.md` + `docs/EXPERIENCE_GUIDE_2_SO.md`
-- Ghidra notes: `docs/GHIDRA_SETUP.md`
+- Primary method: `cheat_lib_training.md` / `docs/CHEAT_LIB_TRAINING.md` + `experience_guide_2_so.md` / `docs/EXPERIENCE_GUIDE_2_SO.md`
+- Ghidra notes: `ghidra_setup.md` / `docs/GHIDRA_SETUP.md`
 - Full REA agent prompt: `prompts/reverse_agent.md` (reverse_rea)
 
 Treat binaries, memory maps, logs, APKs, and native code as engineering objects.
