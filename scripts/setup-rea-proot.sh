@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# REA PRoot setup. Android ARM64 uses local triage and remote x86_64 Ghidra.
+# REA PRoot setup. Android ARM64 uses native r2ghidra (no JVM) and remote Ghidra.
 #   scripts/setup-rea-proot.sh [--no-ghidra]
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,4 +32,4 @@ else
     --install-skill "\${HOME}/.config/opencode/skills" 2>/dev/null \
     || echo "skill install skipped; APK assets still ship the skill"
 fi
-echo "Done. Local triage: rea-inspect. Remote decompilation: GitHub Actions > REA remote analysis."
+echo "Done. Local triage: rea-inspect. Local native decompilation: rea-decompile FILE ADDRESS (r2ghidra). Full Ghidra: GitHub Actions > REA remote analysis."
