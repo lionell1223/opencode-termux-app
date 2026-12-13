@@ -1,66 +1,57 @@
 ---
 name: reverse-engineer-anything
-description: Route reverse-engineering requests to the correct REA MCP tool (Ghidra/JADX via rea-agents). Full ELF/.so offset and RVA recovery.
+description: Route native binaries and APKs through REA MCP and the local bounded inspector; use remote Ghidra for decompilation.
 ---
 
-# Reverse Engineer Anything (REA) routing skill
+# Reverse Engineer Anything
 
-Use this skill whenever the user asks to reverse, decompile, analyze a `.so`/ELF,
-inspect an APK, list strings, find xrefs, recover callers/callees, or extract
-offsets / RVA / file offsets from a native library (including ImGui / ESP style .so).
+Use this skill for ELF/.so, native libraries, APK/DEX, WASM, PE, Mach-O,
+firmware blobs, JavaScript bundles, symbols, strings, xrefs, call graphs,
+decompilation, RVA and file-offset questions.
 
-## Provider selection
-| Target | Provider / tool family |
-|--------|------------------------|
-| `.so` / ELF / native binary | Ghidra (REA core toolset) |
-| `.apk` | JADX Android tools |
-| JS / Electron tree | analyze-javascript-application |
+## First-pass local triage
 
-## Native tool map (core toolset)
-| User intent | REA tool | Typical args |
-|-------------|----------|--------------|
-| File info, arch, segments, imports, image base | `binary_overview` | path, optional `--json` |
-| List functions | `list_procedures` | path |
-| Function dossier by name/address | `analyze_function` | path, name_or_address |
-| Decompile / pseudocode | `procedure_pseudo_code` | path, name_or_address |
-| Callers / xrefs | `procedure_references` | path, name_or_address |
-| Strings / pattern search | `list_strings` | path, optional `--pattern` |
-| Open / load binary | `open_binary` | path |
-| Batch decompile | `batch_decompile` | path, symbols[] |
-| Call graph | `get_call_graph` | path, root |
-| Xrefs by name | `find_xrefs_to_name` | path, name |
+For files visible inside the Linux PRoot guest, run:
 
-CLI mapping (when user speaks CLI):
-- `analyze` → `binary_overview`
-- `function` → `analyze_function`
-- `decompile` → `procedure_pseudo_code`
-- `xrefs` → `procedure_references`
-
-## Offsets / RVA rules
-- Prefer tool Evidence. Label each address as VA, RVA, or file offset.
-- RVA = VA − preferred image base when base is present in binary_overview.
-- Android .so is usually PIE: report RVA + file offset; do not invent a fixed load base.
-- For “offset of X” answers include: name, VA, RVA (if known), file offset (if known), size.
-
-## APK tool map
-| User intent | REA tool |
-|-------------|----------|
-| Package overview | `inspect-android-package` |
-| Class search | `search-android-classes` |
-| Method body | `inspect-android-method` |
-
-## Rules
-1. Prefer REA MCP tools over shelling out to `ghidra`/`jadx` directly.
-2. Always request structured/JSON output and preserve Evidence fields.
-3. Cite Evidence in every answer. Never invent decompilation or offsets.
-4. On error (missing Ghidra, bad JAVA_HOME, unsupported format): explain once, suggest the concrete env fix, retry at most once.
-5. Prerequisites live in the PRoot rootfs: Node ^22.23.4 / ^24.22.1 / >=26.12.1, **Java 25**, `GHIDRA_INSTALL_DIR`, optional JADX. Ghidra 12.2 requires JDK 25.
-
-## Environment
+```sh
+rea-inspect /path/to/target --json --strings 1000
+rea-inspect /path/to/libtarget.so --json --disassemble 100
 ```
-GHIDRA_INSTALL_DIR=/opt/ghidra12/ghidra_12.2_PUBLIC
-JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-REA_ANALYSIS_PROVIDER=ghidra
-REA_MCP_CLIENT=opencode
-REA_MCP_TOOLSET=core
-```
+
+The command streams SHA-256 and strings, identifies common formats, and
+inventories APK DEX/native libraries. pyelftools and Capstone enable ELF
+segments/symbols and architecture-aware disassembly when installed. Do not
+pretend APK inventory is full JADX decompilation.
+
+## Provider routing
+
+| Target | First pass | Deep analysis |
+|---|---|---|
+| ELF / .so | rea-inspect | REA Ghidra provider; if unavailable, remote Ghidra Actions workflow |
+| APK | rea-inspect inventory | JADX provider only when installed and verified |
+| JS bundle | identify bundle, source maps, package metadata | JavaScript analyzer |
+| PE / Mach-O / WASM | format and strings triage | compatible native analyzer |
+
+## Address and evidence rules
+
+- Label every address as VA, RVA, image address, or file offset.
+- For ELF ET_DYN, do not invent a runtime load bias.
+- Convert VA to file offset only through a file-backed PT_LOAD segment.
+- Preserve SHA-256, file size, tool versions, and evidence provenance.
+- Never invent function names, xrefs, pseudocode, or offsets.
+- Stripped native binaries may need remote Ghidra analysis.
+- IL2CPP method names require matching metadata; do not infer or fabricate them.
+
+## Remote Ghidra workflow
+
+Open repository Actions → **REA remote Ghidra analysis** → Run workflow.
+Supply a credential-free public HTTPS URL, optional expected SHA-256, and
+bounded function count. The workflow returns a time-limited evidence artifact.
+No GitHub token belongs in the APK, source, URL, or chat.
+
+## Known limits
+
+The Android ARM64 environment is for local triage, not local Ghidra
+decompilation. Remote workflow dispatch is manual; Android-side upload,
+dispatch, polling, and artifact download are not yet implemented. Full JADX
+and IL2CPP pipelines require separate verified providers.

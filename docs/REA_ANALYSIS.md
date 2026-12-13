@@ -1,46 +1,50 @@
 # REA local and remote analysis
 
-## Local triage (Android/Alpine)
+## Android ARM64: local triage
 
-The app's on-device environment is ARM64 under PRoot. Use lightweight static
-triage locally; do not try to force a Ghidra GUI or assume the upstream
-Ghidra archive contains an ARM64 decompiler. Install the optional Python
-packages in the guest:
+The Android app installs `rea-inspect` into the Alpine PRoot guest at
+`/usr/local/bin/rea-inspect`. Tap **Bootstrap REA analysis tools** on the
+app home screen (the existing bootstrap action) to install/update Node, the
+REA MCP server, procps, and optional Python parser/disassembler packages.
+
+Examples from the Linux shell:
 
 ```sh
-python3 -m pip install --user pyelftools capstone
-python3 scripts/rea_inspect.py /path/to/libtarget.so --json --strings 1000 --disassemble 100
+rea-inspect /sdcard/Download/libtarget.so --json --strings 1000 --disassemble 100
+rea-inspect /sdcard/Download/target.apk --json --strings 0
 ```
 
-The inspector hashes files incrementally, detects ELF/PE/Mach-O/WASM/APK/DEX
-and JavaScript, inventories APK DEX/native libraries, extracts bounded ASCII
-strings, and maps ELF symbol VAs to file offsets only through file-backed
-PT_LOAD segments. pyelftools and Capstone are optional. Large targets are
-streamed; strings and symbol output have explicit caps.
+The inspector streams SHA-256 and printable-string extraction, detects
+ELF/PE/Mach-O/WASM/APK/ZIP/DEX/JavaScript, inventories APK DEX/native library
+entries, and optionally parses ELF segments/symbols with pyelftools and
+samples ARM64/ARM/x86 instructions with Capstone. It works without optional
+packages; those only enable deeper ELF parsing and disassembly.
 
-For ELF ET_DYN shared objects, report image-relative values and file offsets
-separately. Do not invent a runtime VA or load bias. For stripped binaries,
-the local inspector cannot recover semantic function names; use remote Ghidra.
+For ELF ET_DYN shared objects, addresses are image-relative unless a runtime
+load bias is measured. File offsets are mapped only through file-backed
+PT_LOAD ranges. Never present a static address as a runtime VA. Stripped
+binaries do not yield semantic names from symbols alone.
 
-## Remote Ghidra (x86_64 GitHub runner)
+## Ghidra decompilation: remote x86_64 GitHub Actions
 
-Run **Actions → REA remote Ghidra analysis → Run workflow**. Supply a
-credential-free public HTTPS URL for the target, optional SHA-256, and a
-function limit (1–1000). The workflow downloads at most 2 GiB, verifies the
-checksum when supplied, uses Java 25 + Ghidra 12.2, and uploads a short-lived
-evidence bundle containing triage, Ghidra function decompilations, and a
-manifest. Do not place private URLs containing credentials in workflow inputs.
+Do not install or compile Ghidra's native decompiler inside Android ARM64
+PRoot. The official distribution does not include a supported Android/ARM64
+decompiler binary, and Android's W^X/JIT restrictions can prevent Java from
+running. Use **Actions → REA remote Ghidra analysis → Run workflow** instead.
 
-The workflow is manually dispatched; it does not execute on pull requests or
-on every push. GitHub Actions artifacts are retained for 14 days. Large or
-private targets should be hosted in a private workflow-accessible storage
-system in a future integration rather than embedding credentials in source.
+The current workflow accepts a credential-free public HTTPS URL, optional
+SHA-256, and a bounded function limit (1–1000). It downloads up to 2 GiB,
+checks the expected digest when supplied, runs Java 25 + Ghidra 12.2 on an
+x86_64 runner, and uploads a 14-day evidence artifact. Do not put tokens or
+credentials in the URL. Private targets require a future authenticated
+storage/dispatch integration; never embed a GitHub token in the APK.
 
-## Evidence contract
+## Capability boundaries
 
-Every result is tied to SHA-256 and file size. Ghidra entry addresses are
-image addresses, not runtime process addresses. The evidence bundle must not
-be interpreted as proof of a runtime load address. APK inventory is not
-equivalent to full Java/Dex decompilation; JADX integration remains a separate
-provider capability. IL2CPP names require the matching global-metadata.dat and
-must never be guessed from native code alone.
+- APK inventory is implemented; full JADX class/method decompilation is not.
+- IL2CPP metadata analysis requires the matching `global-metadata.dat` and
+  must not guess method names from native code.
+- Remote Ghidra is a manual workflow at this stage; the Android UI does not
+  upload binaries or dispatch/poll/download Actions runs automatically.
+- The report includes SHA-256 and size; Ghidra addresses are image addresses,
+  not proof of runtime process addresses.

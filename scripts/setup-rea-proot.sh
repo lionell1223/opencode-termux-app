@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # REA PRoot setup: install REA (+ optional Ghidra) and the opencode skill.
-#   scripts/setup-rea-proot.sh [--with-ghidra|--no-ghidra]
+#   scripts/setup-rea-proot.sh [--no-ghidra] (remote Ghidra is the default)
 # Run inside the Linux shell (proot), or host-side if proot wraps this script.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-WITH_GHIDRA=1
+WITH_GHIDRA=0
 for arg in "$@"; do
   case "$arg" in
     --with-ghidra) WITH_GHIDRA=1 ;;
