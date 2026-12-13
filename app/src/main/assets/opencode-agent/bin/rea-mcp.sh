@@ -24,7 +24,8 @@ fi
 
 GHIDRA_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
 JAVA_DIR="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
-if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ] && [ -x "$JAVA_DIR/bin/java" ] && "$JAVA_DIR/bin/java" -version >/dev/null 2>&1; then
+GHIDRA_DEC="$GHIDRA_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile"
+if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ] && [ -x "$GHIDRA_DEC" ] && [ -x "$JAVA_DIR/bin/java" ] && "$JAVA_DIR/bin/java" -version >/dev/null 2>&1; then
   export GHIDRA_INSTALL_DIR="$GHIDRA_DIR" JAVA_HOME="$JAVA_DIR" REA_ANALYSIS_PROVIDER=ghidra
 else
   unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME

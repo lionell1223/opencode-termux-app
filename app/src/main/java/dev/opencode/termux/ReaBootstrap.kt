@@ -12,6 +12,7 @@ object ReaBootstrap {
         appendLine("set -u")
         appendLine("export PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PIP_DEFAULT_TIMEOUT=60")
         appendLine("echo '== OpenCode Termux REA bootstrap =='")
+        appendLine("GHIDRA_DIR=\"\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}\"")
         appendLine("have() { command -v \"\$1\" >/dev/null 2>&1; }")
         appendLine("")
         appendLine("# REA process ownership expects procps-compatible ps -axo.")
@@ -35,7 +36,7 @@ object ReaBootstrap {
         appendLine("for line in 'export REA_MCP_CLIENT=opencode' 'export REA_MCP_TOOLSET=core'; do")
         appendLine("  grep -Fqx \"\$line\" \"\$RC\" 2>/dev/null || echo \"\$line\" >> \"\$RC\"")
         appendLine("done")
-        appendLine("if [ -x \"\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}/support/analyzeHeadless\" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; echo 'Local Ghidra provider: available'; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' \"\$RC\" 2>/dev/null || true; echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'; fi")
+        appendLine("if [ -x \"\$GHIDRA_DIR/support/analyzeHeadless\" ] && [ -x \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile\" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; echo 'Local Ghidra provider: available'; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' \"\$RC\" 2>/dev/null || true; echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'; fi")
         appendLine("if have rea-agents; then rea-agents --version 2>/dev/null || true; rea-agents doctor --json 2>/dev/null || true; else echo 'WARN: rea-agents is not installed' >&2; fi")
     }
 }

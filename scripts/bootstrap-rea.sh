@@ -9,6 +9,7 @@ say() { printf '== %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 
 say "OpenCode Termux REA bootstrap"
+GHIDRA_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
 printf 'architecture: %s\n' "$(uname -m 2>/dev/null || echo unknown)"
 
 if ! ps -axo pid= >/dev/null 2>&1 && have apk; then
@@ -48,7 +49,7 @@ do
   grep -Fqx "$line" "$RC" 2>/dev/null || echo "$line" >> "$RC"
 done
 
-if [ -x "${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}/support/analyzeHeadless" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; say "Local Ghidra provider: available"; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' "$RC" 2>/dev/null || true; say "Local triage ready. Ghidra is remote on x86_64 GitHub Actions."; fi
+if [ -x "$GHIDRA_DIR/support/analyzeHeadless" ] && [ -x "$GHIDRA_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; say "Local Ghidra provider: available"; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' "$RC" 2>/dev/null || true; say "Local triage ready. Ghidra is remote on x86_64 GitHub Actions."; fi
 if have rea-agents; then
   rea-agents --version 2>/dev/null || true
   rea-agents doctor --json 2>/dev/null || true
