@@ -76,6 +76,7 @@ class FormatDetectionTests(unittest.TestCase):
                 zf.writestr("AndroidManifest.xml", b"manifest")
                 zf.writestr("classes.dex", b"dex\n035\0")
                 zf.writestr("lib/arm64-v8a/libsample.so", b"\x7fELF")
+                zf.writestr("assets/index.android.bundle", b"bundle")
             result = rea.analyze(path, strings_limit=0)
             self.assertEqual(result["target"]["format"], "APK/ZIP")
             self.assertEqual(result["apk"]["dex_files"], ["classes.dex"])
