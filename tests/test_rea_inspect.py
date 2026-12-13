@@ -45,6 +45,13 @@ class FormatDetectionTests(unittest.TestCase):
             path.write_bytes(head)
             self.assertEqual(rea.detect_format(bytes(head), path), ("Mach-O-64", "arm64"))
 
+    def test_javascript_without_extension(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "target.bin"
+            data = b"var __webpack_require__=1; module.exports=require('react');"
+            path.write_bytes(data)
+            self.assertEqual(rea.detect_format(data, path)[0], "JavaScript")
+
     def test_javascript_bundle_hints(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bundle.js"

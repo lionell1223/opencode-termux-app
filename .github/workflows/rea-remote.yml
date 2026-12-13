@@ -7,6 +7,10 @@ on:
         description: Public HTTPS URL for ELF, .so, APK, JS, PE, Mach-O or WASM
         required: true
         type: string
+      target_filename:
+        description: Original filename including extension (e.g. libtarget.so or bundle.js)
+        required: false
+        type: string
       expected_sha256:
         description: Optional SHA-256 checksum (64 hex characters)
         required: false
@@ -37,14 +41,16 @@ jobs:
         env:
           TARGET_URL: ${{ inputs.target_url }}
           EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          TARGET_FILENAME: ${{ inputs.target_filename }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rea-input" "$RUNNER_TEMP/rea-output"
-          python3 scripts/download_rea_target.py "$TARGET_URL" "$RUNNER_TEMP/rea-input/target.bin" \
+          target_name="$(python3 -c 'import os,re,sys,urllib.parse; candidate=os.path.basename(os.environ.get("TARGET_FILENAME") or urllib.parse.urlparse(os.environ["TARGET_URL"]).path) or "target.bin"; print(candidate if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", candidate) else "target.bin")')"
+          python3 scripts/download_rea_target.py "$TARGET_URL" "$RUNNER_TEMP/rea-input/$target_name" \
             --expected-sha256 "$EXPECTED_SHA256" | tee "$RUNNER_TEMP/rea-output/download.txt"
           digest="$(awk -F= '/^sha256=/{print $2}' "$RUNNER_TEMP/rea-output/download.txt")"
           size="$(awk -F= '/^size=/{print $2}' "$RUNNER_TEMP/rea-output/download.txt")"
-          python3 scripts/rea_inspect.py "$RUNNER_TEMP/rea-input/target.bin" --json --strings 1000 \
+          python3 scripts/rea_inspect.py "$RUNNER_TEMP/rea-input/$target_name" --json --strings 1000 \
             > "$RUNNER_TEMP/rea-output/triage.json"
           format="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["target"]["format"])' "$RUNNER_TEMP/rea-output/triage.json")"
           case "$format" in
@@ -57,6 +63,7 @@ jobs:
           echo "size=$size" >> "$GITHUB_OUTPUT"
           echo "format=$format" >> "$GITHUB_OUTPUT"
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "target_name=$target_name" >> "$GITHUB_OUTPUT"
           echo "Detected $format ($kind), $size bytes, SHA-256 $digest"
 
       - name: Set up Java 25
@@ -82,13 +89,14 @@ jobs:
         if: steps.target.outputs.kind == 'native'
         env:
           MAX_FUNCTIONS: ${{ inputs.max_functions }}
+          TARGET_NAME: ${{ steps.target.outputs.target_name }}
         run: |
           set -euo pipefail
           case "$MAX_FUNCTIONS" in *[!0-9]*|'') echo "max_functions must be numeric"; exit 2;; esac
           test "$MAX_FUNCTIONS" -ge 1 && test "$MAX_FUNCTIONS" -le 1000
           mkdir -p "$RUNNER_TEMP/rea-project"
           "$GHIDRA_HOME/support/analyzeHeadless" "$RUNNER_TEMP/rea-project" REA \
-            -import "$RUNNER_TEMP/rea-input/target.bin" \
+            -import "$RUNNER_TEMP/rea-input/$TARGET_NAME" \
             -analysisTimeoutPerFile 3600 \
             -scriptPath scripts \
             -postScript ExportRea.java "$RUNNER_TEMP/rea-output/ghidra.json" "$MAX_FUNCTIONS"
@@ -97,6 +105,7 @@ jobs:
         if: steps.target.outputs.kind == 'apk'
         env:
           MAX_FUNCTIONS: ${{ inputs.max_functions }}
+          TARGET_NAME: ${{ steps.target.outputs.target_name }}
         run: |
           set -euo pipefail
           case "$MAX_FUNCTIONS" in *[!0-9]*|'') echo "max_functions must be numeric"; exit 2;; esac
@@ -108,10 +117,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/jadx.zip" -d "$RUNNER_TEMP/jadx"
           JADX="$(find "$RUNNER_TEMP/jadx" -type f -path '*/bin/jadx' | head -n1)"
           test -x "$JADX"
-          "$JADX" --show-bad-code --threads-count 2 -d "$RUNNER_TEMP/rea-output/jadx" "$RUNNER_TEMP/rea-input/target.bin"
+          "$JADX" --show-bad-code --threads-count 2 -d "$RUNNER_TEMP/rea-output/jadx" "$RUNNER_TEMP/rea-input/$TARGET_NAME"
 
           # Extract at most 24 native libraries / 1 GiB total, without trusting ZIP paths.
-          python3 - "$RUNNER_TEMP/rea-input/target.bin" "$RUNNER_TEMP/rea-native" <<'PY'
+          python3 - "$RUNNER_TEMP/rea-input/$TARGET_NAME" "$RUNNER_TEMP/rea-native" <<'PY'
           import os, re, sys, zipfile
           source, destination = sys.argv[1:]
           os.makedirs(destination, exist_ok=True)

@@ -30,7 +30,7 @@ binaries do not yield semantic names from symbols alone.
 ## Remote deep analysis: GitHub Actions
 
 Open **Actions → REA remote analysis → Run workflow**. Supply a public,
-credential-free HTTPS URL, optional expected SHA-256, and a function limit
+credential-free HTTPS URL, optional original filename (to identify extensionless JS bundles), optional expected SHA-256, and a function limit
 (1–1000). The downloader validates redirects and rejects non-public IP
 addresses, limits the target to 2 GiB, and verifies the digest when supplied.
 

@@ -73,8 +73,13 @@ def detect_format(head: bytes, path: Path) -> tuple[str, str | None]:
             pass
         return "ZIP", None
     suffix = path.suffix.lower()
-    if suffix in {".js", ".mjs", ".cjs"}:
+    if suffix in {".js", ".mjs", ".cjs", ".jsbundle", ".bundle"}:
         return "JavaScript", None
+    if head and b"\x00" not in head:
+        printable = sum(1 for value in head if value in (9, 10, 13) or 0x20 <= value <= 0x7e)
+        js_markers = (b"__webpack_require__", b"metroRequire", b"module.exports", b"require(", b"sourceMappingURL=", b"import ", b"export ")
+        if printable / len(head) > 0.85 and any(marker in head for marker in js_markers):
+            return "JavaScript", None
     if suffix == ".dex" or head.startswith(b"dex\n"):
         return "DEX", None
     return "raw/unknown", None
