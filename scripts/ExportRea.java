@@ -3,7 +3,6 @@ import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
-import ghidra.util.task.ConsoleTaskMonitor;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.PrintWriter;
@@ -11,8 +10,23 @@ import java.io.PrintWriter;
 public class ExportRea extends ghidra.app.script.GhidraScript {
     private String quote(String value) {
         if (value == null) return "null";
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\n", "\\n").replace("\r", "\\r") + "\"";
+        StringBuilder out = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"': out.append("\\\""); break;
+                case '\\': out.append("\\\\"); break;
+                case '\b': out.append("\\b"); break;
+                case '\f': out.append("\\f"); break;
+                case '\n': out.append("\\n"); break;
+                case '\r': out.append("\\r"); break;
+                case '\t': out.append("\\t"); break;
+                default:
+                    if (c < 0x20) out.append(String.format("\\u%04x", (int)c));
+                    else out.append(c);
+            }
+        }
+        return out.append('"').toString();
     }
 
     @Override
@@ -23,6 +37,8 @@ public class ExportRea extends ghidra.app.script.GhidraScript {
         DecompInterface decompiler = new DecompInterface();
         decompiler.openProgram(currentProgram);
         int count = 0;
+        int totalBodyChars = 0;
+        final int maxBodyChars = 8 * 1024 * 1024;
         try (PrintWriter out = new PrintWriter(new FileWriter(new File(output)))) {
             out.println("{\"schema\":\"rea-ghidra/v1\",\"program\":" + quote(currentProgram.getName())
                 + ",\"language\":" + quote(currentProgram.getLanguageID().toString())
@@ -30,17 +46,20 @@ public class ExportRea extends ghidra.app.script.GhidraScript {
             FunctionIterator functions = currentProgram.getFunctionManager().getFunctions(true);
             while (functions.hasNext() && count < limit && !monitor.isCancelled()) {
                 Function fn = functions.next();
+                if (fn.isExternal()) continue;
                 if (count > 0) out.println(",");
-                String name = fn.getName();
-                String address = fn.getEntryPoint().toString();
                 String pseudo = "";
                 DecompileResults result = decompiler.decompileFunction(fn, 60, monitor);
                 if (result != null && result.decompileCompleted() && result.getDecompiledFunction() != null) {
                     pseudo = result.getDecompiledFunction().getC();
                 }
-                out.print("{\"name\":" + quote(name) + ",\"entry\":" + quote(address)
+                int remaining = maxBodyChars - totalBodyChars;
+                if (pseudo.length() > remaining) pseudo = pseudo.substring(0, Math.max(0, remaining)) + "\n/* body truncated: evidence size cap */";
+                totalBodyChars += pseudo.length();
+                out.print("{\"name\":" + quote(fn.getName()) + ",\"entry\":" + quote(fn.getEntryPoint().toString())
                     + ",\"body\":" + quote(pseudo) + "}");
                 count++;
+                if (totalBodyChars >= maxBodyChars) break;
             }
             out.println("],\"exported_functions\":" + count + ",\"truncated\":"
                 + (currentProgram.getFunctionManager().getFunctionCount() > count) + "}");

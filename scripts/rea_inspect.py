@@ -19,6 +19,7 @@ from typing import Any, BinaryIO
 
 CHUNK = 1024 * 1024
 MAX_STRINGS = 5000
+MAX_STRING_OUTPUT = 8 * 1024 * 1024
 MAX_APK_ENTRIES = 20000
 STRING_RE = re.compile(rb"[\x20-\x7e]{5,}")
 
@@ -33,6 +34,8 @@ def sha256_file(path: Path) -> str:
 
 def detect_format(head: bytes, path: Path) -> tuple[str, str | None]:
     if head.startswith(b"\x7fELF"):
+        if len(head) < 20:
+            return "ELF/invalid", None
         bits = {1: "32", 2: "64"}.get(head[4], "unknown")
         endian = {1: "little", 2: "big"}.get(head[5], "unknown")
         machine = None
@@ -202,23 +205,30 @@ def inspect_elf(path: Path, report: dict[str, Any], disasm_count: int) -> None:
             report["capabilities"]["disassembly"] = f"unsupported architecture or disabled: {machine}"
     except ImportError:
         report["capabilities"]["disassembly"] = "unavailable: install capstone"
+    except Exception as exc:
+        report["capabilities"]["disassembly"] = f"failed: {type(exc).__name__}: {exc}"
 
 
 def collect_strings(path: Path, limit: int) -> list[dict[str, Any]]:
-    """Extract printable ASCII runs across chunks with a bounded run buffer."""
+    """Extract printable ASCII runs across chunks with bounded count and output size."""
     found: list[dict[str, Any]] = []
     run = bytearray()
     run_start = 0
     absolute = 0
     max_run = 64 * 1024
+    total_bytes = 0
 
     def flush() -> None:
-        if len(run) >= 5 and len(found) < limit:
-            found.append({"file_offset": run_start, "text": run.decode("ascii", "replace")})
+        nonlocal total_bytes
+        remaining = MAX_STRING_OUTPUT - total_bytes
+        if len(run) >= 5 and len(found) < limit and remaining >= 5:
+            value = run[:remaining]
+            found.append({"file_offset": run_start, "text": value.decode("ascii", "replace")})
+            total_bytes += len(value)
         run.clear()
 
     with path.open("rb") as stream:
-        while len(found) < limit:
+        while len(found) < limit and total_bytes < MAX_STRING_OUTPUT:
             block = stream.read(CHUNK)
             if not block:
                 break
@@ -232,6 +242,8 @@ def collect_strings(path: Path, limit: int) -> list[dict[str, Any]]:
                 else:
                     flush()
                     run_start = position + 1
+                    if total_bytes >= MAX_STRING_OUTPUT:
+                        break
             absolute += len(block)
     flush()
     return found
@@ -265,8 +277,11 @@ def analyze(path: Path, strings_limit: int = 500, disasm_count: int = 0) -> dict
         "target": {"name": path.name, "size": size, "sha256": sha256_file(path), "format": fmt, "architecture_hint": arch},
         "capabilities": {"streaming_hash": "available", "strings": "available"},
     }
-    if fmt.startswith("ELF"):
-        inspect_elf(path, report, disasm_count)
+    if fmt.startswith("ELF") and fmt != "ELF/invalid":
+        try:
+            inspect_elf(path, report, disasm_count)
+        except Exception as exc:
+            report["elf_error"] = f"{type(exc).__name__}: {exc}"
     if fmt == "APK/ZIP":
         inspect_apk(path, report)
     if fmt == "JavaScript":

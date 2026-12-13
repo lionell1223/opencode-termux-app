@@ -9,6 +9,12 @@ SPEC.loader.exec_module(rea)
 
 
 class FormatDetectionTests(unittest.TestCase):
+    def test_truncated_elf_magic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "truncated.so"
+            path.write_bytes(b"\x7fELF")
+            self.assertEqual(rea.detect_format(b"\x7fELF", path), ("ELF/invalid", None))
+
     def test_elf64_arm64(self):
         head = bytearray(64)
         head[:7] = b"\x7fELF\x02\x01\x01"
