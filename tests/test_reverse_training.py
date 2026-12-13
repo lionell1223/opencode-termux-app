@@ -13,18 +13,18 @@ SKILL = (
 )
 
 CASES: list[tuple[str, list[str], dict]] = [
-    ("Reverse libZAGll.so, find the function at 0x204218",
+    ("Reverse this ARM64 shared library",
      ["binary_overview", "analyze_function"], {"path_hint": "libZAGll.so"}),
-    ("Decompile the crash fixer function",
+    ("Decompile the parser function",
      ["procedure_pseudo_code"], {"addr_hint": "0x204218"}),
-    ("What calls this function?",
+    ("What calls the parser?",
      ["procedure_references"], {"addr_hint": "0x204218"}),
-    ("Analyze this APK's login flow",
+    ("Inspect this APK's login flow",
      ["inspect-android-package", "search-android-classes", "inspect-android-method"],
      {"apk_hint": True}),
     ("Search for anti-debug strings",
      ["list_strings"], {"pattern_hint": "ptrace"}),
-    ("Show me the ELF sections and imports",
+    ("Show ELF sections and imports",
      ["binary_overview"], {"json_hint": True}),
 ]
 
@@ -52,7 +52,7 @@ def extract_expected_from_prompt(text: str) -> dict[str, list[str]]:
 
 def route(user_prompt: str) -> list[str]:
     p = user_prompt.lower()
-    if "apk" in p or "login flow" in p:
+    if "apk" in p or "login flow" in p or "classes" in p:
         return ["inspect-android-package", "search-android-classes", "inspect-android-method"]
     if "decompile" in p or "pseudocode" in p or "pseudo code" in p:
         return ["procedure_pseudo_code"]
