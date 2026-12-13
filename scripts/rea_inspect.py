@@ -42,7 +42,14 @@ def detect_format(head: bytes, path: Path) -> tuple[str, str | None]:
             machine = {3: "x86", 40: "arm", 62: "x86_64", 183: "aarch64", 243: "riscv"}.get(machine_id, f"elf-machine-{machine_id}")
         return f"ELF{bits}-{endian}", machine
     if head.startswith(b"MZ"):
-        return "PE/DOS", None
+        if len(head) >= 0x40:
+            pe_offset = struct.unpack("<I", head[0x3c:0x40])[0]
+            if pe_offset + 26 <= len(head) and head[pe_offset:pe_offset + 4] == b"PE\\x00\\x00":
+                machine_id = struct.unpack("<H", head[pe_offset + 4:pe_offset + 6])[0]
+                optional_magic = struct.unpack("<H", head[pe_offset + 24:pe_offset + 26])[0]
+                arch = {0x014c: "x86", 0x8664: "x86_64", 0x01c4: "arm", 0xaa64: "aarch64"}.get(machine_id, f"pe-machine-{machine_id}")
+                return ("PE32+" if optional_magic == 0x20b else "PE32"), arch
+        return "DOS executable", None
     if head[:4] in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe"):
         return "Mach-O", None
     if head.startswith(b"\x00asm"):
@@ -123,7 +130,7 @@ def inspect_elf(path: Path, report: dict[str, Any], disasm_count: int) -> None:
         )
 
     try:
-        from capstone import Cs, CS_ARCH_ARM64, CS_ARCH_ARM, CS_ARCH_X86, CS_ARCH_X86_64, CS_MODE_ARM, CS_MODE_LITTLE_ENDIAN, CS_MODE_32, CS_MODE_64
+        from capstone import Cs, CS_ARCH_ARM64, CS_ARCH_ARM, CS_ARCH_X86, CS_MODE_ARM, CS_MODE_LITTLE_ENDIAN, CS_MODE_32, CS_MODE_64
         machine = report["elf"]["machine"]
         arch_map = {
             "EM_AARCH64": (CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN),
