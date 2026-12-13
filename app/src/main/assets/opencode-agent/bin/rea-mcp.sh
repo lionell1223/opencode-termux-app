@@ -23,7 +23,7 @@ if [ -z "$NPX" ]; then
 fi
 
 export GHIDRA_INSTALL_DIR="${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}"
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
 export REA_ANALYSIS_PROVIDER="${REA_ANALYSIS_PROVIDER:-ghidra}"
 export REA_MCP_CLIENT="${REA_MCP_CLIENT:-opencode}"
 export REA_MCP_TOOLSET="${REA_MCP_TOOLSET:-core}"

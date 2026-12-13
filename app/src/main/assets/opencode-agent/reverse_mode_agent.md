@@ -89,5 +89,5 @@ from shell output. Primary agent for that lane is `reverse_rea`
 `procedure_pseudo_code`, `procedure_references`, `list_procedures`,
 `list_strings`, plus Android `inspect-android-package` /
 `search-android-classes` / `inspect-android-method`. Cite Evidence on every
-claim. Prerequisites (Node, Java 17, Ghidra) live in the PRoot rootfs — see
+claim. Prerequisites (Node, Java 25, Ghidra) live in the PRoot rootfs — see
 `docs/REA_INTEGRATION.md`.

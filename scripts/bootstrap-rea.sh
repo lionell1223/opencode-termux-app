@@ -3,7 +3,7 @@
 #
 # Usage (inside the Linux shell / proot):
 #   bash bootstrap-rea.sh                 # procps + rea-agents + env (fast)
-#   bash bootstrap-rea.sh --with-ghidra   # also OpenJDK 17 + Ghidra 12.2 (~600 MB)
+#   bash bootstrap-rea.sh --with-ghidra   # also OpenJDK 25 + Ghidra 12.2 (~600 MB)
 #   bash bootstrap-rea.sh --no-ghidra     # force the fast path
 #
 # What it fixes:
@@ -79,7 +79,7 @@ fi
 # ------------------------------------------------------- 3. JDK 17 + Ghidra
 if [ "$WITH_GHIDRA" = 1 ]; then
   if ! have java; then
-    say "installing OpenJDK 17 + unzip + curl"
+    say "installing OpenJDK 25 + unzip + curl"
     if have apk; then apk add --no-cache openjdk25-jdk unzip curl || warn "jdk install failed"
     elif have apt-get; then apt-get update && apt-get install -y openjdk-25-jdk unzip curl || warn "jdk install failed"
     fi

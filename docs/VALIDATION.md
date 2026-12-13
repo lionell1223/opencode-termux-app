@@ -58,7 +58,7 @@
 ### Build
 
 - Built the complete debug APK locally with Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21,
-  Java 17, compileSdk 34. The 1.1.0 debug APK is approximately 160 MB.
+  Java 25, compileSdk 34. The 1.1.0 debug APK is approximately 160 MB.
 - Ran `lintDebug`; no lint errors remain. Warnings are advisory (orientation
   restriction, overdraw, RTL margins, icon monochrome tag, data-extraction
   rules).

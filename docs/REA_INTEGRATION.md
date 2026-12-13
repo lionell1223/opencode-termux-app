@@ -20,7 +20,7 @@
 
 - The **APK is the client**. It ships the agent prompts, the routing skill, and
   the `opencode.jsonc` MCP registration.
-- The **PRoot Alpine rootfs is the host**. Node.js, Java 17, Ghidra (and
+- The **PRoot Alpine rootfs is the host**. Node.js, Java 25, Ghidra (and
   optionally JADX) must be installed there. REA is **not** an Android native
   library and is **not** vendored into the Kotlin app.
 
@@ -43,7 +43,7 @@ From the Linux shell (proot):
 ```bash
 # fast: procps + rea-agents + env
 bash scripts/bootstrap-rea.sh --no-ghidra
-# full: also OpenJDK 17 + Ghidra 12.2 (~600 MB)
+# full: also OpenJDK 25 + Ghidra 12.2 (~600 MB)
 bash scripts/bootstrap-rea.sh --with-ghidra
 ```
 
@@ -87,7 +87,7 @@ This repo uses **Shape A** (direct under `mcp`).
       "enabled": true,
       "environment": {
         "GHIDRA_INSTALL_DIR": "/opt/ghidra12/ghidra_12.2_PUBLIC",
-        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+        "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk",
         "REA_MCP_CLIENT": "opencode",
         "REA_MCP_TOOLSET": "core",
         "REA_ANALYSIS_PROVIDER": "ghidra"
@@ -124,11 +124,13 @@ npx -y rea-agents@latest doctor --json
 
 ## Example workflows
 
-### Native .so
-1. `binary_overview`
-2. `list_procedures`
-3. `analyze_function` / `procedure_pseudo_code`
-4. `procedure_references` / `list_strings`
+### Native .so (ELF — offsets / RVA / ImGui)
+1. `binary_overview` — arch, segments, preferred base
+2. `list_strings` — pattern `ImGui|ESP|DrawList|AddLine` etc.
+3. `list_procedures`
+4. `analyze_function` / `procedure_pseudo_code` on hits
+5. `procedure_references` / `find_xrefs_to_name`
+6. Report VA, RVA (VA − base when known), file offset from Evidence only
 
 ### APK
 1. `inspect-android-package`

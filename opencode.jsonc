@@ -39,7 +39,7 @@
         "enabled": true,
         "environment": {
           "GHIDRA_INSTALL_DIR": "/opt/ghidra12/ghidra_12.2_PUBLIC",
-          "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk",
+          "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk",
           "REA_MCP_CLIENT": "opencode",
           "REA_MCP_TOOLSET": "core",
           "REA_ANALYSIS_PROVIDER": "ghidra",
