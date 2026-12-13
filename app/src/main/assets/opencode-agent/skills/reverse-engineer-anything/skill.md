@@ -90,12 +90,12 @@ and IL2CPP pipelines require separate verified providers.
 
 ## Full REA training
 
-Follow the phased workflow in docs/REA_TRAINING.md: authorization and evidence
+Follow the phased workflow in ../../rea_training.md: authorization and evidence
 intake, format triage, ELF address mapping, entry points, cross-checked
 function inventory, imports/strings capability mapping, function analysis,
 metadata matching, protection observations, APK/JS static inspection, and
-reproducible reporting. Use docs/REA_REPORT_TEMPLATE.md for reports.
-Optional standalone Android Ghidra notes are in docs/REA_GHIDRA_ANDROID.md.
+reproducible reporting. Use ../../rea_report_template.md for reports.
+Optional standalone Android Ghidra notes are in ../../rea_ghidra_android.md.
 
 ## Authorized-analysis boundaries
 
