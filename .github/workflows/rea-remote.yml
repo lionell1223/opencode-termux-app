@@ -1,10 +1,10 @@
-name: REA remote Ghidra analysis
+name: REA remote analysis
 
 on:
   workflow_dispatch:
     inputs:
       target_url:
-        description: Public HTTPS URL of the ELF/.so/APK to analyze
+        description: Public HTTPS URL for ELF, .so, APK, JS, PE, Mach-O or WASM
         required: true
         type: string
       expected_sha256:
@@ -12,7 +12,7 @@ on:
         required: false
         type: string
       max_functions:
-        description: Maximum functions to decompile (bounded)
+        description: Maximum functions to decompile per binary (1-1000)
         required: true
         default: "250"
         type: string
@@ -27,45 +27,47 @@ concurrency:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Check out analysis scripts
         uses: actions/checkout@v4
 
-      - name: Validate inputs and download target
+      - name: Download, validate and triage target
         id: target
         env:
           TARGET_URL: ${{ inputs.target_url }}
           EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, re, urllib.parse
-          u = urllib.parse.urlparse(os.environ["TARGET_URL"])
-          if u.scheme != "https" or not u.hostname or u.username or u.password:
-              raise SystemExit("target_url must be a credential-free HTTPS URL")
-          digest = os.environ.get("EXPECTED_SHA256", "").strip()
-          if digest and not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
-              raise SystemExit("expected_sha256 must contain 64 hexadecimal characters")
-          PY
-          mkdir -p "$RUNNER_TEMP/rea-input"
-          curl --fail --location --retry 3 --max-time 600 --max-filesize 2147483648 \
-            "$TARGET_URL" -o "$RUNNER_TEMP/rea-input/target.bin"
-          actual="$(sha256sum "$RUNNER_TEMP/rea-input/target.bin" | cut -d' ' -f1)"
-          if [ -n "$EXPECTED_SHA256" ] && [ "${actual,,}" != "${EXPECTED_SHA256,,}" ]; then
-            echo "SHA-256 mismatch" >&2
-            exit 1
-          fi
-          echo "sha256=$actual" >> "$GITHUB_OUTPUT"
-          echo "size=$(stat -c %s "$RUNNER_TEMP/rea-input/target.bin")" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/rea-input" "$RUNNER_TEMP/rea-output"
+          python3 scripts/download_rea_target.py "$TARGET_URL" "$RUNNER_TEMP/rea-input/target.bin" \
+            --expected-sha256 "$EXPECTED_SHA256" | tee "$RUNNER_TEMP/rea-output/download.txt"
+          digest="$(awk -F= '/^sha256=/{print $2}' "$RUNNER_TEMP/rea-output/download.txt")"
+          size="$(awk -F= '/^size=/{print $2}' "$RUNNER_TEMP/rea-output/download.txt")"
+          python3 scripts/rea_inspect.py "$RUNNER_TEMP/rea-input/target.bin" --json --strings 1000 \
+            > "$RUNNER_TEMP/rea-output/triage.json"
+          format="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["target"]["format"])' "$RUNNER_TEMP/rea-output/triage.json")"
+          case "$format" in
+            APK/ZIP) kind=apk ;;
+            JavaScript) kind=javascript ;;
+            ELF*|PE32*|DOS*|Mach-O*|DEX) kind=native ;;
+            *) kind=triage ;;
+          esac
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "format=$format" >> "$GITHUB_OUTPUT"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "Detected $format ($kind), $size bytes, SHA-256 $digest"
 
       - name: Set up Java 25
+        if: steps.target.outputs.kind == 'native' || steps.target.outputs.kind == 'apk'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
 
       - name: Install Ghidra 12.2
+        if: steps.target.outputs.kind == 'native' || steps.target.outputs.kind == 'apk'
         run: |
           set -euo pipefail
           url="https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"
@@ -76,29 +78,93 @@ jobs:
           test -x "$ghidra_home/support/analyzeHeadless"
           echo "GHIDRA_HOME=$ghidra_home" >> "$GITHUB_ENV"
 
-      - name: Run headless analysis
+      - name: Run Ghidra on native binary
+        if: steps.target.outputs.kind == 'native'
         env:
           MAX_FUNCTIONS: ${{ inputs.max_functions }}
         run: |
           set -euo pipefail
           case "$MAX_FUNCTIONS" in *[!0-9]*|'') echo "max_functions must be numeric"; exit 2;; esac
           test "$MAX_FUNCTIONS" -ge 1 && test "$MAX_FUNCTIONS" -le 1000
-          mkdir -p "$RUNNER_TEMP/rea-project" "$RUNNER_TEMP/rea-output"
-          python3 scripts/rea_inspect.py "$RUNNER_TEMP/rea-input/target.bin" --json --strings 1000 > "$RUNNER_TEMP/rea-output/triage.json"
+          mkdir -p "$RUNNER_TEMP/rea-project"
           "$GHIDRA_HOME/support/analyzeHeadless" "$RUNNER_TEMP/rea-project" REA \
             -import "$RUNNER_TEMP/rea-input/target.bin" \
             -analysisTimeoutPerFile 3600 \
-            -scriptPath scripts \\
+            -scriptPath scripts \
             -postScript ExportRea.java "$RUNNER_TEMP/rea-output/ghidra.json" "$MAX_FUNCTIONS"
+
+      - name: Run JADX and inspect APK native libraries
+        if: steps.target.outputs.kind == 'apk'
+        env:
+          MAX_FUNCTIONS: ${{ inputs.max_functions }}
+        run: |
+          set -euo pipefail
+          case "$MAX_FUNCTIONS" in *[!0-9]*|'') echo "max_functions must be numeric"; exit 2;; esac
+          test "$MAX_FUNCTIONS" -ge 1 && test "$MAX_FUNCTIONS" -le 1000
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip \
+            -o "$RUNNER_TEMP/jadx.zip"
+          mkdir -p "$RUNNER_TEMP/jadx" "$RUNNER_TEMP/rea-output/jadx" "$RUNNER_TEMP/rea-native" "$RUNNER_TEMP/rea-native-projects"
+          unzip -q "$RUNNER_TEMP/jadx.zip" -d "$RUNNER_TEMP/jadx"
+          JADX="$(find "$RUNNER_TEMP/jadx" -type f -path '*/bin/jadx' | head -n1)"
+          test -x "$JADX"
+          "$JADX" --show-bad-code --threads-count 2 -d "$RUNNER_TEMP/rea-output/jadx" "$RUNNER_TEMP/rea-input/target.bin"
+
+          # Extract at most 24 native libraries / 1 GiB total, without trusting ZIP paths.
+          python3 - "$RUNNER_TEMP/rea-input/target.bin" "$RUNNER_TEMP/rea-native" <<'PY'
+          import os, re, sys, zipfile
+          source, destination = sys.argv[1:]
+          os.makedirs(destination, exist_ok=True)
+          count = total = 0
+          with zipfile.ZipFile(source) as archive:
+              for info in archive.infolist():
+                  if not re.fullmatch(r"lib/[^/]+/[^/]+\.so", info.filename):
+                      continue
+                  if count >= 24 or info.file_size > 268435456 or total + info.file_size > 1073741824:
+                      continue
+                  name = f"{count:02d}_" + os.path.basename(info.filename)
+                  output = os.path.join(destination, name)
+                  with archive.open(info) as inp, open(output, "wb") as out:
+                      while True:
+                          chunk = inp.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          out.write(chunk)
+                  count += 1
+                  total += info.file_size
+          print(f"extracted_native_libraries={count} bytes={total}")
+          PY
+
+          lib_limit="$MAX_FUNCTIONS"
+          if [ "$lib_limit" -gt 250 ]; then lib_limit=250; fi
+          index=0
+          for library in "$RUNNER_TEMP"/rea-native/*.so; do
+            [ -f "$library" ] || continue
+            project="$RUNNER_TEMP/rea-native-projects/project-$index"
+            output="$RUNNER_TEMP/rea-output/ghidra-native-$index.json"
+            "$GHIDRA_HOME/support/analyzeHeadless" "$project" "REA_NATIVE_$index" \
+              -import "$library" -analysisTimeoutPerFile 1200 \
+              -scriptPath scripts -postScript ExportRea.java "$output" "$lib_limit"
+            index=$((index + 1))
+          done
+
+      - name: Record evidence manifest
+        env:
+          MAX_FUNCTIONS: ${{ inputs.max_functions }}
+        run: |
+          set -euo pipefail
           cat > "$RUNNER_TEMP/rea-output/manifest.json" <<EOF
           {
             "schema": "rea-evidence/v1",
             "sha256": "${{ steps.target.outputs.sha256 }}",
             "size": ${{ steps.target.outputs.size }},
-            "ghidra": "12.2",
-            "java": "25",
-            "max_functions": $MAX_FUNCTIONS,
-            "address_note": "Ghidra addresses are image addresses; runtime load bias is target-specific."
+            "format": "${{ steps.target.outputs.format }}",
+            "analysis_kind": "${{ steps.target.outputs.kind }}",
+            "ghidra": "12.2 when applicable",
+            "jadx": "1.5.1 when applicable",
+            "java": "25 when applicable",
+            "max_functions_per_binary": $MAX_FUNCTIONS,
+            "address_note": "Static image addresses are not runtime VAs; runtime load bias must be measured."
           }
           EOF
 

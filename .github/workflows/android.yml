@@ -68,7 +68,7 @@ jobs:
         run: python3 tests/test_reverse_training.py
 
       - name: REA binary triage tests
-        run: python3 -m unittest discover -s tests -p 'test_rea_inspect.py' -v
+        run: python3 -m unittest discover -s tests -p 'test_rea_*.py' -v
 
       - name: Build host mem CLI and run CLI tests
         run: |
