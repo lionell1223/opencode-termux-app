@@ -1,8 +1,8 @@
 package dev.opencode.termux
 
 /**
- * Guest-side REA bootstrap. Android ARM64 uses local bounded triage and remote
- * x86_64 Ghidra; it deliberately does not download or compile Ghidra on-device.
+ * Guest-side REA bootstrap. Android ARM64 uses local triage plus native
+ * r2ghidra (C++/no JVM), with full Ghidra available remotely on x86_64.
  */
 object ReaBootstrap {
     const val GUEST_PATH = "/home/opencode/.opencode/bootstrap-rea.sh"
@@ -36,7 +36,10 @@ object ReaBootstrap {
         appendLine("for line in 'export REA_MCP_CLIENT=opencode' 'export REA_MCP_TOOLSET=core'; do")
         appendLine("  grep -Fqx \"\$line\" \"\$RC\" 2>/dev/null || echo \"\$line\" >> \"\$RC\"")
         appendLine("done")
-        appendLine("if [ -x \"\$GHIDRA_DIR/support/analyzeHeadless\" ] && [ -x \"\$GHIDRA_DIR/Ghidra/Features/Decompiler/os/linux_arm_64/decompile\" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; echo 'Local Ghidra provider: available'; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' \"\$RC\" 2>/dev/null || true; echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'; fi")
+        appendLine("# Native Ghidra decompiler for radare2; no Java/JDK probe or Ghidra install.")
+        appendLine("unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME")
+        appendLine("if [ -x /usr/local/bin/rea-native-setup ]; then /usr/local/bin/rea-native-setup || echo 'WARN: native r2ghidra setup failed; remote Ghidra remains available' >&2; else echo 'WARN: rea-native-setup asset is missing' >&2; fi")
+        appendLine("if command -v r2 >/dev/null 2>&1 && r2 -q -c 'pdg?' -- /dev/null 2>&1 | grep -Fq 'Native Ghidra decompiler plugin'; then echo 'Local native decompiler: r2ghidra (pdg) ready'; else echo 'WARN: local r2ghidra unavailable; use remote Ghidra workflow' >&2; fi")
         appendLine("if have rea-agents; then rea-agents --version 2>/dev/null || true; rea-agents doctor --json 2>/dev/null || true; else echo 'WARN: rea-agents is not installed' >&2; fi")
     }
 }
