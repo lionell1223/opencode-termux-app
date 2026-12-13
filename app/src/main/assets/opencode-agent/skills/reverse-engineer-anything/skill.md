@@ -32,6 +32,22 @@ pretend APK inventory is full JADX decompilation.
 | JS bundle | identify bundle, source maps, package metadata | JavaScript analyzer |
 | PE / Mach-O / WASM | format and strings triage | compatible native analyzer |
 
+
+## Native tool map
+
+| Intent | REA MCP tool |
+|---|---|
+| Binary overview, ELF sections/imports/image base | `binary_overview` |
+| Find/list functions | `list_procedures` |
+| Function dossier by name/address | `analyze_function` |
+| Decompile pseudocode | `procedure_pseudo_code` |
+| Callers, callees and references | `procedure_references` |
+| Search strings | `list_strings` |
+| Open/load binary | `open_binary` |
+| Batch decompilation | `batch_decompile` |
+| Call graph | `get_call_graph` |
+| Named xrefs | `find_xrefs_to_name` |
+
 ## Address and evidence rules
 
 - Label every address as VA, RVA, image address, or file offset.
