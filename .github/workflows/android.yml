@@ -57,6 +57,15 @@ jobs:
       - name: Fetch and verify native OpenCode payload
         run: bash scripts/build-opencode-android.sh
 
+      - name: Validate GitHub Actions workflows
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/actionlint.tar.gz"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/android.yml .github/workflows/rea-remote.yml
+
       # JVM unit tests only: no device, root, PRoot or network-install tests.
       - name: Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
