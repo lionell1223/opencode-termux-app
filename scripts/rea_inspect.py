@@ -44,7 +44,7 @@ def detect_format(head: bytes, path: Path) -> tuple[str, str | None]:
     if head.startswith(b"MZ"):
         if len(head) >= 0x40:
             pe_offset = struct.unpack("<I", head[0x3c:0x40])[0]
-            if pe_offset + 26 <= len(head) and head[pe_offset:pe_offset + 4] == b"PE\\x00\\x00":
+            if pe_offset + 26 <= len(head) and head[pe_offset:pe_offset + 4] == b"PE\x00\x00":
                 machine_id = struct.unpack("<H", head[pe_offset + 4:pe_offset + 6])[0]
                 optional_magic = struct.unpack("<H", head[pe_offset + 24:pe_offset + 26])[0]
                 arch = {0x014c: "x86", 0x8664: "x86_64", 0x01c4: "arm", 0xaa64: "aarch64"}.get(machine_id, f"pe-machine-{machine_id}")

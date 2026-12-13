@@ -22,7 +22,7 @@ class FormatDetectionTests(unittest.TestCase):
         head = bytearray(512)
         head[:2] = b"MZ"
         head[0x3c:0x40] = (0x80).to_bytes(4, "little")
-        head[0x80:0x84] = b"PE\\x00\\x00"
+        head[0x80:0x84] = b"PE\x00\x00"
         head[0x84:0x86] = (0x8664).to_bytes(2, "little")
         head[0x98:0x9a] = (0x20b).to_bytes(2, "little")
         with tempfile.TemporaryDirectory() as tmp:
