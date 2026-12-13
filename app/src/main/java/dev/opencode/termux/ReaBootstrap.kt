@@ -35,7 +35,7 @@ object ReaBootstrap {
         appendLine("for line in 'export REA_MCP_CLIENT=opencode' 'export REA_MCP_TOOLSET=core'; do")
         appendLine("  grep -Fqx \"\$line\" \"\$RC\" 2>/dev/null || echo \"\$line\" >> \"\$RC\"")
         appendLine("done")
-        appendLine("if [ -x \"\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}/support/analyzeHeadless\" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; echo 'Local Ghidra provider: available'; else unset REA_ANALYSIS_PROVIDER; echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'; fi")
+        appendLine("if [ -x \"\${GHIDRA_INSTALL_DIR:-/opt/ghidra12/ghidra_12.2_PUBLIC}/support/analyzeHeadless\" ] && have java && java -version >/dev/null 2>&1; then export REA_ANALYSIS_PROVIDER=ghidra; echo 'Local Ghidra provider: available'; else unset REA_ANALYSIS_PROVIDER GHIDRA_INSTALL_DIR JAVA_HOME; sed -i '/^export REA_ANALYSIS_PROVIDER=ghidra$/d' \"\$RC\" 2>/dev/null || true; echo 'Local REA triage is ready. Ghidra decompilation is remote: see GitHub Actions > REA remote Ghidra analysis.'; fi")
         appendLine("if have rea-agents; then rea-agents --version 2>/dev/null || true; rea-agents doctor --json 2>/dev/null || true; else echo 'WARN: rea-agents is not installed' >&2; fi")
     }
 }
