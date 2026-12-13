@@ -251,6 +251,27 @@ object OpenCodeEnvironment {
             "all"
         )
 
+        // Primary REA training docs (full method + field experience) for on-device reference.
+        val reaDocsDir = File(globalConfig, "docs")
+        if (!reaDocsDir.isDirectory && !reaDocsDir.mkdirs() && !reaDocsDir.isDirectory) {
+            throw IOException("Unable to create ${reaDocsDir.absolutePath}")
+        }
+        for (docName in listOf(
+            "cheat_lib_training.md",
+            "experience_guide_2_so.md",
+            "ghidra_setup.md",
+            "rea_training.md",
+            "rea_ghidra_android.md",
+            "rea_report_template.md",
+            "rea_archive_import.md",
+        )) {
+            val docBytes = am.open("opencode-agent/$docName").use { it.readBytes() }
+            val docOut = File(reaDocsDir, docName)
+            if (!docOut.isFile || !docOut.readBytes().contentEquals(docBytes)) {
+                docOut.writeBytes(docBytes)
+            }
+        }
+
         // REA routing skill (MCP tool selection for .so / APK work).
         val reaSkillDir = File(globalConfig, "skills/reverse-engineer-anything")
         if (!reaSkillDir.isDirectory && !reaSkillDir.mkdirs() && !reaSkillDir.isDirectory) {
