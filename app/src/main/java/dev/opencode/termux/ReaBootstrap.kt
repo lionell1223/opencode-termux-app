@@ -22,7 +22,7 @@ object ReaBootstrap {
         appendLine("")
         appendLine("# REA MCP server")
         appendLine("if ! have node || ! have npm; then apk add --no-cache nodejs npm || echo 'WARN: Node/npm install failed' >&2; fi")
-        appendLine("if have npm && ! have rea-agents; then npm install -g rea-agents@latest || echo 'WARN: rea-agents install failed' >&2; fi")
+        appendLine("if have npm && { ! have rea-agents || ! (rea-agents --version 2>/dev/null | grep -q '7.1.0'); }; then npm install -g rea-agents@7.1.0 || echo 'WARN: rea-agents install failed' >&2; fi")
         appendLine("")
         appendLine("# Optional parser/disassembler enhancements; base inspector remains stdlib-only.")
         appendLine("if have apk; then apk add --no-cache py3-pyelftools py3-capstone 2>/dev/null || true; fi")

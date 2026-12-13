@@ -7,7 +7,7 @@ PATH="/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}${HOME}/.local/bin:${H
 export PATH
 
 if [ -n "$REA_NPX" ] && [ -x "$REA_NPX" ]; then
-  exec "$REA_NPX" -y rea-agents@latest mcp "$@"
+  exec "$REA_NPX" -y rea-agents@7.1.0 mcp "$@"
 fi
 
 NPX=$(command -v npx 2>/dev/null || true)
@@ -33,4 +33,4 @@ fi
 export REA_MCP_CLIENT="${REA_MCP_CLIENT:-opencode}"
 export REA_MCP_TOOLSET="${REA_MCP_TOOLSET:-core}"
 
-exec "$NPX" -y rea-agents@latest mcp "$@"
+exec "$NPX" -y rea-agents@7.1.0 mcp "$@"

@@ -1,303 +1,91 @@
-# REA Integration — Reverse Engineer Anything MCP
+# REA Integration — Android triage + remote deep analysis
 
 ## Architecture
 
-```
-┌─────────────────────┐     MCP (stdio)     ┌──────────────────────┐
-│  OpenCode Agent     │ ──────────────────► │  rea-agents (Node)   │
-│  (APK client)       │ ◄────────────────── │  MCP server          │
-│  reverse_rea agent  │     tools/Evidence  │  toolset: core       │
-└─────────────────────┘                     └──────────┬───────────┘
-                                                       │
-                         ┌─────────────────────────────┼─────────────────────────────┐
-                         ▼                             ▼                             ▼
-                  ┌──────────────┐            ┌──────────────┐              ┌──────────────┐
-                  │   Ghidra     │            │    JADX      │              │ Hopper / IDA │
-                  │ headless     │            │  (APK path)  │              │ (licensed)   │
-                  │ GHIDRA_…_DIR │            │              │              │              │
-                  └──────────────┘            └──────────────┘              └──────────────┘
-```
+- The APK is the OpenCode client and ships the reverse-engineering skill plus
+  the local `rea-inspect` Python tool.
+- The Alpine PRoot guest hosts Node.js, the pinned `rea-agents@7.1.0` MCP
+  server, procps, and optional pyelftools/Capstone.
+- Android ARM64 is used for bounded local triage. Standard Ghidra releases do
+  not provide the required ARM64 native decompiler, and Android W^X/JIT
+  restrictions can prevent Java from running. Do not try to build or force
+  that provider on-device.
+- Deep analysis runs on an x86_64 GitHub Actions runner: Ghidra 12.2 for
+  native binaries, JADX 1.5.1 for APK Java/DEX, and static-only heuristics
+  for JavaScript bundles.
 
-- The **APK is the client**. It ships the agent prompts, the routing skill, and
-  the `opencode.jsonc` MCP registration.
-- The **PRoot Alpine rootfs is the host**. Node.js, Java 25, Ghidra (and
-  optionally JADX) must be installed there. REA is **not** an Android native
-  library and is **not** vendored into the Kotlin app.
+## Bootstrap
 
-## Prerequisites (PRoot rootfs)
+Tap **Bootstrap REA analysis tools** in the app. This installs Node/npm,
+`rea-agents@7.1.0`, procps, and optional Python analysis packages. The app
+also copies `rea-inspect` into `/usr/local/bin` in the PRoot guest.
 
-| Component | Requirement |
-|-----------|-------------|
-| Node.js | `^22.23.4` **or** `^24.22.1` **or** `>=26.12.1` (Node 23 / 25 unsupported) |
-| npm | Required (ships with Node) |
-| procps | **Required for ADB / capture tools.** BusyBox `ps` rejects `ps -axo ...`, which disables REA's process-ownership provider (`capability_unavailable`). `apk add procps`, then ensure `/bin/ps` resolves to `/usr/bin/ps`. |
-| Java | **25+** (`JAVA_HOME=/usr/lib/jvm/java-25-openjdk`) |
-| Ghidra | Install under `/opt/ghidra12/ghidra_12.2_PUBLIC`; `support/analyzeHeadless` must exist |
-| JADX | Optional; needed only for APK workflows |
-| Env | `GHIDRA_INSTALL_DIR`, `JAVA_HOME`, `REA_ANALYSIS_PROVIDER=ghidra` |
-
-## Bootstrap (one command)
-
-From the Linux shell (proot):
-
-```bash
-# fast: procps + rea-agents + env
-bash scripts/bootstrap-rea.sh --no-ghidra
-# full: also OpenJDK 25 + Ghidra 12.2 (~600 MB)
-bash scripts/bootstrap-rea.sh --with-ghidra
-```
-
-The app also runs a guest bootstrap on first use
-(`/home/opencode/.opencode/bootstrap-rea.sh`: procps, rea-agents, env).
-Set `REA_BOOTSTRAP_GHIDRA=1` to include Java + Ghidra in that run.
-`scripts/setup-rea-proot.sh` wraps the bootstrap and installs the opencode skill.
-
-
-Persist in `~/.bashrc`:
-
-```bash
-export GHIDRA_INSTALL_DIR=/opt/ghidra12/ghidra_12.2_PUBLIC
-export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-export REA_ANALYSIS_PROVIDER=ghidra
-```
-
-Verify:
-
-```bash
-node --version
-npm --version
-java -version
-ls "$GHIDRA_INSTALL_DIR/support/analyzeHeadless"
-npx -y rea-agents@latest doctor --json
-```
-
-## opencode.jsonc registration
-
-This repo uses **Shape A** (direct under `mcp`).
-
-### Shape A
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "rea": {
-      "type": "local",
-      "command": ["npx", "-y", "rea-agents@latest", "mcp"],
-      "enabled": true,
-      "environment": {
-        "GHIDRA_INSTALL_DIR": "/opt/ghidra12/ghidra_12.2_PUBLIC",
-        "JAVA_HOME": "/usr/lib/jvm/java-25-openjdk",
-        "REA_MCP_CLIENT": "opencode",
-        "REA_MCP_TOOLSET": "core",
-        "REA_ANALYSIS_PROVIDER": "ghidra"
-      }
-    }
-  }
-}
-```
-
-### Shape B (if install already nests under mcp.servers)
-
-Nest the same `rea` object under `"mcp": { "servers": { ... } }`.
-
-Prefer `opencode.jsonc` when both `.json` and `.jsonc` exist.
-
-## Routing skill
-
-Installed from assets to `~/.config/opencode/skills/reverse-engineer-anything/skill.md`
-and via:
-
-```bash
-npx rea-agents@latest setup --client opencode --mode hybrid --toolset core \
-  --install-skill ~/.config/opencode/skills
-```
-
-## Verification
-
-```bash
-opencode mcp list
-opencode mcp debug rea
-npx -y rea-agents@latest --version
-npx -y rea-agents@latest doctor --json
-```
-
-## Example workflows
-
-### Native .so (ELF — offsets / RVA / ImGui)
-1. `binary_overview` — arch, segments, preferred base
-2. `list_strings` — pattern `ImGui|ESP|DrawList|AddLine` etc.
-3. `list_procedures`
-4. `analyze_function` / `procedure_pseudo_code` on hits
-5. `procedure_references` / `find_xrefs_to_name`
-6. Report VA, RVA (VA − base when known), file offset from Evidence only
-
-### APK
-1. `inspect-android-package`
-2. `search-android-classes`
-3. `inspect-android-method`
-
-Cite Evidence on every claim.
-
-## Core tools
-
-`binary_overview`, `analyze_function`, `procedure_pseudo_code`,
-`list_procedures`, `procedure_references`, `list_strings`, `open_binary`,
-`batch_decompile`, `get_call_graph`, `find_xrefs_to_name`,
-`inspect-android-package`, `search-android-classes`, `inspect-android-method`.
-
-## Limitations
-
-- REA is a Node.js MCP server, not an embedded Android library.
-- Ghidra/JADX/Java must already exist in the PRoot rootfs.
-- Analysis is local; IDA/Hopper need their own licenses.
-- Node version gates are strict (23/25 unsupported).
-
-## App install path
-
-`OpenCodeEnvironment.installMemoryAgent` installs `reverse_rea.md`, the REA
-skill, and the Shape A MCP block into the OpenCode home on prepare.
-
-
-## Troubleshooting: `NotFound: ChildProcess.spawn (npx ...)`
-
-OpenCode spawns MCP servers with a **minimal PATH**. A config that uses bare
-`npx` fails even when `npx` works in an interactive shell.
-
-**Fix (already in current `opencode.jsonc`):**
-1. Prefer Shape B (`mcp.servers.rea`) — matches the UI label.
-2. Set `command` to `["/bin/sh", "-c", "...command -v npx..."]` and put common
-   Node paths in `environment.PATH`.
-3. Or set absolute override: `"REA_NPX": "/usr/bin/npx"` (or Termux
-   `/data/data/com.termux/files/usr/bin/npx`) in the server `environment`.
-4. Confirm Node lives in the **same environment OpenCode uses to spawn MCP**
-   (often the Android/host side, not only an interactive PRoot session).
-
-```bash
-command -v npx node
-# then either fix PATH for the OpenCode process, or:
-export REA_NPX="$(command -v npx)"
-# and put REA_NPX into mcp.servers.rea.environment
-```
-
-
-## Troubleshooting: `rea-mcp.sh: Permission denied`
-
-Android app-private storage often refuses **direct execute** of a script
-(`exec $HOME/bin/rea-mcp.sh`) even when the file is readable. Symptom:
-
-```
-/bin/sh: .../home/bin/rea-mcp.sh: Permission denied
-```
-
-**Fix:** invoke with the interpreter, never as argv0:
+Verify from the Linux shell:
 
 ```sh
-/bin/sh "$HOME/bin/rea-mcp.sh"
-```
-
-Current managed config does that. Force a rewrite by deleting
-`~/.config/opencode/REA_MCP_READY` and reopening OpenCode, or replace the
-`command` `-c` string so it uses `exec /bin/sh "$HOME/bin/rea-mcp.sh"` (or
-drops the script and runs `npx` inline).
-
-
-## Node.js on Android (required for MCP)
-
-OpenCode spawns MCP **outside** an interactive PRoot prompt. Bare `npx` is not
-on that PATH. This app exposes `node` / `npm` / `npx` as **host shims** under
-`$filesDir/bin/` that enter the Linux rootfs via `libguestcmd.so` (same pattern
-as `python`).
-
-1. Open **Linux shell** once so the rootfs exists.
-2. Run bootstrap (or install packages):
-   ```bash
-   bash /home/opencode/.opencode/bootstrap-node.sh
-   # or:  apk add nodejs npm
-   ```
-3. Confirm from the **OpenCode / Android side** (not only inside Linux):
-   ```bash
-   $filesDir/bin/npx --version
-   # or the app-private path:
-   # /data/user/0/dev.opencode.termux/files/bin/npx --version
-   ```
-4. Managed config (`REA_MCP_READY` v4) sets:
-   ```json
-   "command": ["<filesDir>/bin/rea-agents", "mcp"]
-   ```
-5. Restart OpenCode → `opencode mcp debug rea`.
-
-If `npx` shim exits 127 with “not in the Linux rootfs”, Node is still missing
-in Alpine — run the bootstrap above.
-
-
-## Host Node vs PRoot Node (v5)
-
-OpenCode on Android **does not** have a system Node. REA MCP must run through:
-
-`filesDir/bin/npx` → `libguestcmd.so` → `proot` → Alpine `/usr/bin/npx`
-
-Managed `opencode.jsonc` (marker `REA_MCP_READY=v5-rea-proot-npx`) sets:
-- `command`: absolute path to the host ELF npx shim
-- `environment`: `PROOT_LOADER`, `OPENCODE_ROOTFS`, `OPENCODE_PROOT`, …
-
-**One-time guest setup** (Linux shell inside the app):
-
-```bash
-bash /home/opencode/.opencode/bootstrap-node.sh
-# or: apk add nodejs npm
-node --version && npx --version
-```
-
-Then restart OpenCode / MCP. `opencode mcp debug rea` should connect.
-
-
-## Troubleshooting: `Request timed out`
-
-OpenCode’s MCP client gives up if the server does not finish the stdio handshake
-in time. On device the usual cause is **cold `npx -y rea-agents@latest`**: proot
-start + npm download + package boot exceeds the timeout.
-
-**Fix (Linux shell, once):**
-
-```bash
-npm install -g rea-agents@latest
-command -v rea-agents
-ln -sf "$(command -v rea-agents)" /usr/bin/rea-agents 2>/dev/null || true
 rea-agents --version
-# optional warm:
-time rea-agents mcp
-# (stdio server: no banner is normal — Ctrl+C after ~2s if it stays quiet)
+rea-agents doctor --json
+rea-inspect --help
+bash scripts/verify-rea.sh
 ```
 
-v6 managed config runs host `filesDir/bin/rea-agents` → proot → `/usr/bin/rea-agents`
-(no `npx -y` on every connect) and sets `timeout: 180000` (3 minutes).
+Android shared storage is not automatically visible inside PRoot. Copy or
+bind-mount targets into a guest-visible folder (for example
+`$HOME/targets`) before using local analysis.
 
+## Local triage
 
-## Root cause: exit code 1 — `mcp --toolset core` is wrong
-
-`rea-agents` classifies CLI entrypoints as:
-
-| argv | kind |
-|------|------|
-| `mcp` | **mcp-stdio** (correct) |
-| `mcp --toolset core` | **cli** (wrong — process exits 1) |
-| `mcp --http` | mcp-http |
-
-OpenCode must launch:
-
-```json
-"command": ["<filesDir>/bin/rea-agents", "mcp"]
+```sh
+rea-inspect "$HOME/targets/libtarget.so" --json --strings 1000 --disassemble 100
+rea-inspect "$HOME/targets/target.apk" --json --strings 0
+rea-inspect "$HOME/targets/index.android.bundle" --json --strings 500
 ```
 
-Do **not** pass `--toolset`. Provider/toolset is selected by environment and
-defaults, not that flag. After changing config, delete
-`~/.config/opencode/REA_MCP_READY` or install an APK that writes `v7-…`, then
-fully restart the app.
+The inspector streams SHA-256 and strings with output caps; identifies ELF,
+PE, Mach-O, WASM, DEX, APK/ZIP and JavaScript; inventories APK DEX/native/JS
+assets; optionally reports ELF symbols/segments and architecture-aware
+disassembly; and extracts bounded JS bundle/import/source-map hints. It does
+not execute JavaScript or claim that APK inventory is JADX decompilation.
 
-Verify in Linux:
+## Remote deep analysis
 
-```bash
-rea-agents mcp
-# stdio server — quiet is success; Ctrl+C after 2s
-```
+Merge the PR so the workflow is available on the default branch. Then use
+**Actions → REA remote analysis → Run workflow**. Provide a public,
+credential-free HTTPS URL, original filename if the URL has no useful
+extension, optional SHA-256, and a function limit (1–1000).
+
+- Native ELF/PE/DOS/Mach-O: Ghidra 12.2 headless.
+- APK: JADX 1.5.1 plus bounded native-library extraction/Ghidra analysis.
+- JavaScript: bounded static triage only; never executed.
+- WASM and unknown files: triage only until a compatible deep provider exists.
+
+The downloader rejects non-public IPs and unsafe redirects, caps downloads at
+2 GiB, verifies optional SHA-256, and records evidence manifests. APK ZIP
+expansion is capped at 4 GiB; at most 8 native libraries / 512 MiB are sent
+through Ghidra. Artifacts are retained for 14 days.
+
+The Android **Open remote REA analysis** button opens the Actions workflow.
+It does not upload files, dispatch/poll a run, or download artifacts
+automatically. Private-file upload requires a separate authenticated storage
+integration. Never embed a GitHub token in the APK, source, workflow URL, or
+chat.
+
+## MCP routing tools
+
+Use the configured REA core toolset for supported local provider operations:
+`binary_overview`, `analyze_function`, `procedure_pseudo_code`,
+`list_procedures`, `procedure_references`, `list_strings`, `open_binary`,
+`batch_decompile`, `get_call_graph`, and `find_xrefs_to_name`.
+
+If the local Ghidra provider is not available, use `rea-inspect` locally and
+the remote Actions workflow for deep decompilation. Do not claim that remote
+Actions results are available as live MCP tools.
+
+## Evidence and address rules
+
+- Tie reports to target SHA-256 and file size.
+- Label addresses as VA, RVA, image address, or file offset.
+- For ELF ET_DYN, do not invent runtime load bias.
+- Convert VA to file offset only through a file-backed PT_LOAD segment.
+- IL2CPP names require matching `global-metadata.dat`; never guess names.
+- Stripped binaries may require remote Ghidra analysis.

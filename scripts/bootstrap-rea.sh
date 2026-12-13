@@ -22,8 +22,8 @@ ps -axo pid=,ppid=,pgid=,uid=,stat=,command= >/dev/null 2>&1 \
 if ! have node || ! have npm; then
   apk add --no-cache nodejs npm || warn "Node/npm install failed"
 fi
-if have npm && ! have rea-agents; then
-  npm install -g rea-agents@latest || warn "rea-agents install failed"
+if have npm && { ! have rea-agents || ! (rea-agents --version 2>/dev/null | grep -q '7.1.0'); }; then
+  npm install -g rea-agents@7.1.0 || warn "rea-agents install failed"
 fi
 
 if have apk; then

@@ -34,7 +34,7 @@
         "command": [
           "/bin/sh",
           "-c",
-          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}$HOME/.local/bin:$HOME/bin:$PATH\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@latest mcp; fi; if [ -f \"$HOME/bin/rea-mcp.sh\" ]; then exec /bin/sh \"$HOME/bin/rea-mcp.sh\"; fi; if command -v rea-agents >/dev/null 2>&1; then exec rea-agents mcp; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@latest mcp"
+          "export PATH=\"/usr/local/bin:/usr/bin:/bin:${PREFIX:+$PREFIX/bin:}$HOME/.local/bin:$HOME/bin:$PATH\"; if [ -n \"$REA_NPX\" ] && [ -x \"$REA_NPX\" ]; then exec \"$REA_NPX\" -y rea-agents@7.1.0 mcp; fi; if [ -f \"$HOME/bin/rea-mcp.sh\" ]; then exec /bin/sh \"$HOME/bin/rea-mcp.sh\"; fi; if command -v rea-agents >/dev/null 2>&1; then exec rea-agents mcp; fi; NPX=$(command -v npx || true); if [ -z \"$NPX\" ]; then echo 'rea MCP: npx not found' >&2; exit 127; fi; exec \"$NPX\" -y rea-agents@7.1.0 mcp"
         ],
         "enabled": true,
         "environment": {
