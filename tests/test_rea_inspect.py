@@ -30,6 +30,25 @@ class FormatDetectionTests(unittest.TestCase):
             path.write_bytes(head)
             self.assertEqual(rea.detect_format(bytes(head), path), ("PE32+", "x86_64"))
 
+    def test_macho_arm64(self):
+        head = bytearray(32)
+        head[:4] = b"\xcf\xfa\xed\xfe"
+        head[4:8] = (0x0100000c).to_bytes(4, "little")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.dylib"
+            path.write_bytes(head)
+            self.assertEqual(rea.detect_format(bytes(head), path), ("Mach-O-64", "arm64"))
+
+    def test_javascript_bundle_hints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bundle.js"
+            path.write_text("var __webpack_require__=1; const x=require('react');\n//# sourceMappingURL=bundle.js.map")
+            result = rea.analyze(path, strings_limit=0)
+            self.assertEqual(result["target"]["format"], "JavaScript")
+            self.assertIn("webpack", result["javascript"]["bundle_markers"])
+            self.assertIn("react", result["javascript"]["module_specifiers"])
+            self.assertEqual(result["javascript"]["source_map_reference"], "bundle.js.map")
+
     def test_wasm_and_pe(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "module.bin"
@@ -48,6 +67,7 @@ class FormatDetectionTests(unittest.TestCase):
             self.assertEqual(result["target"]["format"], "APK/ZIP")
             self.assertEqual(result["apk"]["dex_files"], ["classes.dex"])
             self.assertIn("lib/arm64-v8a/libsample.so", result["apk"]["native_libraries"])
+            self.assertIn("assets/index.android.bundle", result["apk"]["javascript_assets"])
 
     def test_strings_cross_chunk_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:

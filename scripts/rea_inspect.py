@@ -50,8 +50,14 @@ def detect_format(head: bytes, path: Path) -> tuple[str, str | None]:
                 arch = {0x014c: "x86", 0x8664: "x86_64", 0x01c4: "arm", 0xaa64: "aarch64"}.get(machine_id, f"pe-machine-{machine_id}")
                 return ("PE32+" if optional_magic == 0x20b else "PE32"), arch
         return "DOS executable", None
-    if head[:4] in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe"):
-        return "Mach-O", None
+    macho_magic = head[:4]
+    if macho_magic in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe"):
+        order = ">" if macho_magic in (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf") else "<"
+        cpu = struct.unpack(order + "I", head[4:8])[0] if len(head) >= 8 else 0
+        arch = {7: "x86", 0x01000007: "x86_64", 12: "arm", 0x0100000c: "arm64"}.get(cpu, f"macho-cpu-{cpu}")
+        return ("Mach-O-64" if macho_magic in (b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe") else "Mach-O-32"), arch
+    if macho_magic in (b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca"):
+        return "Mach-O universal", None
     if head.startswith(b"\x00asm"):
         return "WebAssembly", None
     if zipfile.is_zipfile(path):
@@ -69,6 +75,39 @@ def detect_format(head: bytes, path: Path) -> tuple[str, str | None]:
     if suffix == ".dex" or head.startswith(b"dex\n"):
         return "DEX", None
     return "raw/unknown", None
+
+
+def inspect_javascript(path: Path, report: dict[str, Any]) -> None:
+    """Extract bounded bundler/module hints without parsing or executing JavaScript."""
+    sample_limit = 4 * 1024 * 1024
+    size = path.stat().st_size
+    with path.open("rb") as stream:
+        sample = stream.read(sample_limit)
+        stream.seek(max(0, size - 16 * 1024))
+        tail = stream.read(16 * 1024)
+    source = sample.decode("utf-8", "replace")
+    tail_text = tail.decode("utf-8", "replace")
+    markers = {
+        "webpack": "webpack" in source or "__webpack_require__" in source,
+        "metro": "__d(" in source or "__r(" in source or "metroRequire" in source,
+        "vite": "vite/modulepreload" in source or "import.meta.env" in source,
+        "rollup": "Object.defineProperty(exports" in source,
+        "hermes": "Hermes" in source[:4096] or "HBC" in source[:4096],
+    }
+    imports = re.findall(
+        r"""(?:require\s*\(\s*|from\s+|import\s*\(\s*)['"]([^'"]+)['"]""",
+        source
+    )
+    map_match = re.search(r"sourceMappingURL=([^\s*]+)", tail_text)
+    report["javascript"] = {
+        "sampled_bytes": len(sample),
+        "sample_truncated": size > sample_limit,
+        "bundle_markers": [name for name, present in markers.items() if present],
+        "module_specifiers": list(dict.fromkeys(imports))[:200],
+        "module_specifiers_truncated": len(imports) > 200,
+        "source_map_reference": map_match.group(1) if map_match else None,
+        "note": "Static bounded heuristics only; JavaScript was not executed."
+    }
 
 
 def file_offset_for_va(load_segments: list[dict[str, int]], address: int) -> int | None:
@@ -206,6 +245,7 @@ def inspect_apk(path: Path, report: dict[str, Any]) -> None:
                 "dex_files": [i.filename for i in infos if re.fullmatch(r"classes(?:\d+)?\.dex", i.filename)][:128],
                 "native_libraries": [i.filename for i in infos if i.filename.startswith("lib/") and i.filename.endswith(".so")][:512],
                 "assets": [i.filename for i in infos if i.filename.startswith("assets/")][:512],
+                "javascript_assets": [i.filename for i in infos if i.filename.lower().endswith((".js", ".jsbundle", ".bundle", ".hbc", ".map"))][:256],
                 "manifest_present": "AndroidManifest.xml" in zf.namelist(),
                 "entry_list_truncated": len(infos) > MAX_APK_ENTRIES,
             }
@@ -229,6 +269,8 @@ def analyze(path: Path, strings_limit: int = 500, disasm_count: int = 0) -> dict
         inspect_elf(path, report, disasm_count)
     if fmt == "APK/ZIP":
         inspect_apk(path, report)
+    if fmt == "JavaScript":
+        inspect_javascript(path, report)
     if strings_limit > 0:
         report["strings"] = collect_strings(path, min(strings_limit, MAX_STRINGS))
     return report
