@@ -338,7 +338,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
         menu.menu.add(0, MENU_NEW_SHELL, 5, "New Android shell")
         menu.menu.add(0, MENU_COMMAND, 6, "Send command")
         menu.menu.add(0, MENU_CLOSE, 7, "Close this session")
-        menu.menu.add(0, MENU_FLOATING_MESSENGER, 12, "Floating messenger")
+        menu.menu.add(0, MENU_FLOATING_MESSENGER, 12, "Floating terminal bubble")
         menu.menu.add(0, MENU_GRANT_STORAGE, 9, "Grant file access")
         menu.menu.add(0, MENU_PASTE, 10, "Paste")
         menu.menu.add(0, MENU_KEYBOARD, 11, "Keyboard")
@@ -408,10 +408,10 @@ class TerminalActivity : Activity(), TerminalViewClient {
         }
         if (FloatingMessengerService.isRunning()) {
             FloatingMessengerService.hide(this)
-            Toast.makeText(this, "Floating messenger off", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Floating terminal bubble hidden", Toast.LENGTH_SHORT).show()
         } else {
             FloatingMessengerService.show(this)
-            Toast.makeText(this, "Floating messenger on — tap OC bubble", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Floating terminal bubble ready — tap the circle", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -488,7 +488,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
         AlertDialog.Builder(this)
             .setTitle("About OpenCode Termux")
             .setMessage(
-                "OpenCode Termux 2.0 keeps OpenCode, Linux and Android shell sessions " +
+                "OpenCode Termux 2.2.0 keeps OpenCode, Linux and Android shell sessions " +
                     "alive in a foreground service after you leave this screen. Pinch to change " +
                     "the font. Long-press a link to open it. Long-press CTRL or ALT to lock the modifier.\n\n" +
                     "The Linux environment uses PRoot with Alpine and includes Python 3, pip, bash, " +
