@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -35,8 +37,8 @@ class MainActivity : Activity() {
     private lateinit var bootstrapButton: Button
     private lateinit var remoteReaButton: Button
     private lateinit var resumeButton: Button
-    private lateinit var floatingButton: Button
-    private lateinit var overlayButton: Button
+    private lateinit var backgroundButton: Button
+    private lateinit var backgroundStatus: TextView
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
     private lateinit var launchToggle: CheckBox
@@ -58,14 +60,13 @@ class MainActivity : Activity() {
         bootstrapButton = findViewById(R.id.button_bootstrap_python)
         remoteReaButton = findViewById(R.id.button_rea_remote)
         resumeButton = findViewById(R.id.button_resume)
-        floatingButton = findViewById(R.id.button_floating_messenger)
-        overlayButton = findViewById(R.id.button_overlay_permission)
+        backgroundButton = findViewById(R.id.button_background_reliability)
+        backgroundStatus = findViewById(R.id.background_status)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
         wakeToggle = findViewById(R.id.wake_lock_toggle)
         launchToggle = findViewById(R.id.launch_on_start_toggle)
         rootModeExplainer = findViewById(R.id.root_mode_explainer)
         val diagnosticsButton = findViewById<Button>(R.id.button_diagnostics)
-        val aboutButton = findViewById<Button>(R.id.button_about)
 
         openCodeButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_OPENCODE) }
         linuxButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_LINUX) }
@@ -73,10 +74,8 @@ class MainActivity : Activity() {
         storageButton.setOnClickListener { showStorageAccessDialog() }
         bootstrapButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_BOOTSTRAP) }
         remoteReaButton.setOnClickListener { openRemoteReaWorkflow() }
-        floatingButton.setOnClickListener { toggleFloatingMessenger() }
-        overlayButton.setOnClickListener { requestOverlayPermission() }
+        backgroundButton.setOnClickListener { requestBackgroundReliability() }
         diagnosticsButton.setOnClickListener { showDiagnostics() }
-        aboutButton.setOnClickListener { showAbout() }
         rootModeToggle.setOnCheckedChangeListener { _, checked ->
             if (updatingRootToggle) return@setOnCheckedChangeListener
             if (checked && !RuntimeManager.isRootAvailable()) {
@@ -107,6 +106,7 @@ class MainActivity : Activity() {
         }
 
         refreshEnvironment()
+        refreshBackgroundStatus()
         requestNotificationPermission()
 
         if (savedInstanceState == null && !launchedThisProcess && launchToggle.isChecked) {
@@ -120,7 +120,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshEnvironment()
-        refreshFloatingButton()
+        refreshBackgroundStatus()
     }
 
     override fun onRequestPermissionsResult(
@@ -283,63 +283,39 @@ class MainActivity : Activity() {
             .show()
     }
 
-    
-    private fun refreshFloatingButton() {
-        if (!::floatingButton.isInitialized) return
-        floatingButton.text = if (FloatingMessengerService.isRunning()) {
-            getString(R.string.floating_messenger_off)
+    private fun refreshBackgroundStatus() {
+        if (!::backgroundStatus.isInitialized) return
+        val manager = getSystemService(POWER_SERVICE) as PowerManager
+        val exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || manager.isIgnoringBatteryOptimizations(packageName)
+        backgroundStatus.text = if (exempt) {
+            "BACKGROUND: unrestricted by battery optimization. Network availability still depends on Android and your carrier."
         } else {
-            getString(R.string.floating_messenger_on)
+            "BACKGROUND: battery optimization may pause network access while the screen is off."
         }
-        overlayButton.text = if (OverlayPermission.canDrawOverlays(this)) {
-            "Draw over apps: allowed"
-        } else {
-            getString(R.string.overlay_permission)
-        }
+        backgroundButton.text = if (exempt) "Background restrictions: exempt" else "Improve background reliability"
     }
 
-    private fun requestOverlayPermission() {
-        if (OverlayPermission.canDrawOverlays(this)) {
-            Toast.makeText(this, "Draw over apps already allowed", Toast.LENGTH_SHORT).show()
-            refreshFloatingButton()
+    private fun requestBackgroundReliability() {
+        val manager = getSystemService(POWER_SERVICE) as PowerManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || manager.isIgnoringBatteryOptimizations(packageName)) {
+            AlertDialog.Builder(this)
+                .setTitle("Background reliability")
+                .setMessage("Battery optimization is already not restricting this app. Keep the ongoing terminal notification visible, allow background data, and disable vendor battery-killer restrictions if your device has them.")
+                .setPositiveButton("OK", null)
+                .show()
             return
         }
-        Toast.makeText(this, "Enable OpenCode Termux in the next screen", Toast.LENGTH_LONG).show()
-        OverlayPermission.request(this)
-    }
-
-    private fun toggleFloatingMessenger() {
-        if (!OverlayPermission.canDrawOverlays(this)) {
-            requestOverlayPermission()
-            return
-        }
-        if (FloatingMessengerService.isRunning()) {
-            FloatingMessengerService.hide(this)
-            Toast.makeText(this, "Floating terminal bubble hidden", Toast.LENGTH_SHORT).show()
-        } else {
-            FloatingMessengerService.show(this)
-            Toast.makeText(this, "Floating terminal bubble ready — tap the circle to open the live terminal", Toast.LENGTH_LONG).show()
-        }
-        ui.postDelayed({ refreshFloatingButton() }, 400)
-    }
-
-    private fun showAbout() {
         AlertDialog.Builder(this)
-            .setTitle("About OpenCode Termux")
-            .setMessage(
-                "OpenCode Termux 2.1.1\n\n" +
-                    "A terminal host with a native Android arm64 OpenCode binary, an Alpine " +
-                    "Linux rootfs under PRoot, and an Android shell. Sessions stay running in " +
-                    "a foreground service after you leave the screen. No Termux app is required.\n\n" +
-                    "OpenCode runs from applicationInfo.nativeLibraryDir. Pinch the terminal to " +
-                    "zoom. Long-press a link to open it. Linux shims repair DNS and refuse to " +
-                    "exec a command that is not actually in the rootfs.\n\n" +
-                    "Root mode, when su exists, is a real chroot into the same /home/opencode " +
-                    "tree. It stays off until you enable it.\n\n" +
-                    "Upstream: termux/termux-app, Hope2333/opencode-termux, anomalyco/opencode, " +
-                    "termux/proot, alpinelinux.org. See README, NOTICE and third_party/ for licenses."
-            )
-            .setPositiveButton("Close", null)
+            .setTitle("Allow reliable background sessions?")
+            .setMessage("Android Doze and manufacturer battery managers can suspend background network traffic even while a terminal process exists. Allowing this app to ignore battery optimization can reduce interruptions, but uses more battery and cannot guarantee a connection when Wi-Fi or mobile data is unavailable.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open system prompt") { _, _ ->
+                val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                runCatching { startActivity(request) }
+                    .onFailure {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
+            }
             .show()
     }
 }
