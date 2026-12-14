@@ -299,7 +299,7 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
-        terminalView = TerminalView(this).apply {
+        terminalView = TerminalView(this, null).apply {
             setTerminalViewClient(this@FloatingMessengerService)
             setTypeface(Typeface.MONOSPACE)
             setTextSize(fontSize)
