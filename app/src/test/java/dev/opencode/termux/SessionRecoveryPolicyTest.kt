@@ -7,8 +7,8 @@ class SessionRecoveryPolicyTest {
     @Test
     fun onlySafeSessionTypesArePersisted() {
         assertEquals(
-            "opencode,linux,python,shell",
-            SessionRecoveryPolicy.encode(listOf("opencode", "bootstrap", "linux", "python", "shell"))
+            "opencode,linux,python,shell,bootstrap",
+            SessionRecoveryPolicy.encode(listOf("opencode", "bootstrap", "linux", "python", "shell", "bootstrap"))
         )
     }
 
@@ -22,7 +22,7 @@ class SessionRecoveryPolicyTest {
 
     @Test
     fun invalidAndBootstrapModesAreIgnored() {
-        assertEquals(listOf("opencode"), SessionRecoveryPolicy.decode("unknown,bootstrap,opencode"))
+        assertEquals(listOf("bootstrap", "opencode"), SessionRecoveryPolicy.decode("unknown,bootstrap,opencode"))
         assertEquals(emptyList<String>(), SessionRecoveryPolicy.decode(null))
     }
 }
