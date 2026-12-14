@@ -392,6 +392,7 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
             panelView = null
             expanded = false
             Toast.makeText(this, "Floating panel unavailable: ${error.message}. Opening terminal app.", Toast.LENGTH_LONG).show()
+            SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
             startActivity(
                 Intent(this, TerminalActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
