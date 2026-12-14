@@ -242,6 +242,10 @@ class MainActivity : Activity() {
             }
             REQUEST_EXPORT_BACKUP -> {
                 val backupUri = uri ?: return
+                if (SessionHost.peek()?.sessions()?.any { it.running } == true) {
+                    Toast.makeText(this, "Close all running terminal sessions before exporting a full backup.", Toast.LENGTH_LONG).show()
+                    return
+                }
                 Thread {
                 val result = runCatching {
                     val stream = contentResolver.openOutputStream(backupUri)
@@ -364,6 +368,7 @@ class MainActivity : Activity() {
             .setTitle("Export full backup")
             .setMessage(
                 "The archive includes saved conversations, OpenCode configuration and project files. " +
+                    "Close all running terminal sessions first so OpenCode can finish writing its session data. " +
                     "It may contain private data or credentials. Keep it somewhere secure."
             )
             .setPositiveButton("Choose file") { _, _ ->
