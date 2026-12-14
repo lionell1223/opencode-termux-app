@@ -136,11 +136,9 @@ class SessionHost : Service(), TerminalSessionClient {
         }
         drainPending()
         if (intent == null && roster.all().isEmpty()) {
-            val savedModes = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(RECOVERABLE_MODES, "")
-                .orEmpty()
-                .split(',')
-                .filter { it in setOf(TerminalActivity.MODE_OPENCODE, TerminalActivity.MODE_LINUX, TerminalActivity.MODE_PYTHON, TerminalActivity.MODE_SHELL) }
+            val savedModes = SessionRecoveryPolicy.decode(
+                getSharedPreferences(PREFS, MODE_PRIVATE).getString(RECOVERABLE_MODES, null)
+            )
             if (savedModes.isEmpty()) {
                 stopSelf()
                 return START_NOT_STICKY
@@ -472,8 +470,10 @@ class SessionHost : Service(), TerminalSessionClient {
     }
 
     private fun persistRecoverableSessions() {
-        val modes = roster.all().filter { it.running && it.mode != TerminalActivity.MODE_BOOTSTRAP }.map { it.mode }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(RECOVERABLE_MODES, modes.joinToString(",")).apply()
+        val modes = roster.all().filter { it.running }.map { it.mode }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(RECOVERABLE_MODES, SessionRecoveryPolicy.encode(modes))
+            .apply()
     }
 
     private fun refreshNetworkState() {
