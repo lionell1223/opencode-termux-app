@@ -174,7 +174,12 @@ class MainActivity : Activity() {
                     ).show()
                 }
             }.start()
-            REQUEST_IMPORT_BACKUP -> AlertDialog.Builder(this)
+            REQUEST_IMPORT_BACKUP -> {
+                if (SessionHost.peek()?.sessions()?.any { it.running } == true) {
+                    Toast.makeText(this, "Close all running terminal sessions before restoring a backup.", Toast.LENGTH_LONG).show()
+                    return
+                }
+                AlertDialog.Builder(this)
                 .setTitle("Restore backup?")
                 .setMessage(
                     "Matching files in home, projects and saved conversations will be replaced. " +
@@ -199,6 +204,7 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
+            }
         }
     }
 
