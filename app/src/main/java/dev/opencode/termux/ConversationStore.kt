@@ -10,15 +10,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-/**
- * Conversation save + bulk import/export with **no file picker**.
- *
- * Internal store:  filesDir/conversations/*.json
- * Shared folder:   /sdcard/OpenCodeTermux/conversations/  (when all-files access granted)
- * Fallback folder:  context.getExternalFilesDir()/OpenCodeTermux/conversations/
- *
- * Export all / Import all operate on every file in the shared folder automatically.
- */
+// Conversation save + bulk import/export with no file picker.
+// Internal store: filesDir/conversations/ (json files)
+// Shared folder: /sdcard/OpenCodeTermux/conversations/ when all-files access granted
+// Fallback: context.getExternalFilesDir()/OpenCodeTermux/conversations/
+// Export all / Import all operate on every file in the shared folder automatically.
 object ConversationStore {
 
     data class Conversation(
@@ -48,11 +44,8 @@ object ConversationStore {
     private fun fileFor(context: Context, id: String): File =
         File(internalDir(context), "$id.json")
 
-    /**
-     * Preferred public export/import directory.
-     * Uses /sdcard when StorageAccess is granted; otherwise app external files dir
-     * (always writable, no permission dialog).
-     */
+    // Preferred public export/import directory.
+    // Uses /sdcard when StorageAccess is granted; otherwise app external files dir.
     fun publicDir(context: Context): File {
         val root = if (StorageAccess.hasAccess(context)) {
             StorageAccess.storageRoot(context)
@@ -95,7 +88,7 @@ object ConversationStore {
         }
     }
 
-    /** Save to internal store and mirror to the public folder (json + txt). */
+    // Save to internal store and mirror to the public folder (json + txt).
     fun save(
         context: Context,
         text: String,
@@ -132,11 +125,7 @@ object ConversationStore {
         return ok
     }
 
-    /**
-     * Export **all** saved conversations to the public folder.
-     * Writes both `.json` (full metadata) and `.txt` (plain transcript) per item.
-     * No picker — always the same path.
-     */
+    // Export all saved conversations to the public folder (json + txt). No picker.
     fun exportAll(context: Context): BulkResult {
         val dest = publicDir(context)
         if (!dest.exists() && !dest.mkdirs()) {
@@ -165,10 +154,7 @@ object ConversationStore {
         )
     }
 
-    /**
-     * Import **all** `.json` / `.txt` files from the public folder into the internal store.
-     * No picker — scans the fixed directory.
-     */
+    // Import all json/txt files from the public folder into the internal store. No picker.
     fun importAll(context: Context): BulkResult {
         val src = publicDir(context)
         if (!src.isDirectory) {
