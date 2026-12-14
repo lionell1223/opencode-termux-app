@@ -55,7 +55,17 @@ class TerminalActivity : Activity(), TerminalViewClient {
         private const val MENU_CLOSE = 14
         private const val MENU_SHARE = 15
         private const val MENU_COMMAND = 16
+        private const val MENU_SAVE_CONVERSATION = 17
+        private const val MENU_EXPORT_CONVERSATION = 18
+        private const val MENU_IMPORT_CONVERSATION = 19
+        private const val MENU_FLOATING_MESSENGER = 20
+        private const val MENU_SAVED_CONVERSATIONS = 21
+        private const val REQUEST_EXPORT_CONVERSATION = 4301
+        private const val REQUEST_IMPORT_CONVERSATION = 4302
     }
+
+    private var pendingExportText: String? = null
+
 
     private lateinit var terminalView: TerminalView
     private lateinit var titleView: TextView
@@ -169,6 +179,30 @@ class TerminalActivity : Activity(), TerminalViewClient {
         SessionHost.request(this, mode, intent.getStringExtra(EXTRA_INPUT))
         intent.removeExtra(EXTRA_MODE)
         intent.removeExtra(EXTRA_INPUT)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
+        when (requestCode) {
+            REQUEST_EXPORT_CONVERSATION -> {
+                val text = pendingExportText
+                pendingExportText = null
+                if (text == null) return
+                val ok = ConversationStore.exportText(this, uri, text)
+                Toast.makeText(this, if (ok) "Exported" else "Export failed", Toast.LENGTH_LONG).show()
+            }
+            REQUEST_IMPORT_CONVERSATION -> {
+                val conv = ConversationStore.importFromUri(this, uri)
+                Toast.makeText(
+                    this,
+                    if (conv != null) "Imported: ${conv.title}" else "Import failed",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -337,7 +371,12 @@ class TerminalActivity : Activity(), TerminalViewClient {
         menu.menu.add(0, MENU_NEW_SHELL, 5, "New Android shell")
         menu.menu.add(0, MENU_COMMAND, 6, "Send command")
         menu.menu.add(0, MENU_CLOSE, 7, "Close this session")
-        menu.menu.add(0, MENU_SHARE, 8, "Share transcript")
+        menu.menu.add(0, MENU_SAVE_CONVERSATION, 8, "Save conversation")
+        menu.menu.add(0, MENU_EXPORT_CONVERSATION, 9, "Export conversation")
+        menu.menu.add(0, MENU_IMPORT_CONVERSATION, 10, "Import conversation")
+        menu.menu.add(0, MENU_SAVED_CONVERSATIONS, 11, "Saved conversations")
+        menu.menu.add(0, MENU_FLOATING_MESSENGER, 12, "Floating messenger")
+        menu.menu.add(0, MENU_SHARE, 13, "Share transcript")
         menu.menu.add(0, MENU_GRANT_STORAGE, 9, "Grant file access")
         menu.menu.add(0, MENU_PASTE, 10, "Paste")
         menu.menu.add(0, MENU_KEYBOARD, 11, "Keyboard")
@@ -364,6 +403,11 @@ class TerminalActivity : Activity(), TerminalViewClient {
                     SessionHost.peek()?.active()?.let { confirmClose(it.id, it.label) }
                     true
                 }
+                MENU_SAVE_CONVERSATION -> { saveConversation(); true }
+                MENU_EXPORT_CONVERSATION -> { exportConversation(); true }
+                MENU_IMPORT_CONVERSATION -> { importConversation(); true }
+                MENU_SAVED_CONVERSATIONS -> { showSavedConversations(); true }
+                MENU_FLOATING_MESSENGER -> { toggleFloatingMessenger(); true }
                 MENU_SHARE -> { shareTranscript(); true }
                 MENU_GRANT_STORAGE -> { showStorageAccessDialog(); true }
                 MENU_PASTE -> { pasteFromClipboard(); true }
@@ -396,6 +440,101 @@ class TerminalActivity : Activity(), TerminalViewClient {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+
+    private fun saveConversation() {
+        val host = SessionHost.peek() ?: return
+        val active = host.active() ?: run {
+            Toast.makeText(this, "No active session", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val text = host.transcript(active.id)
+        if (text.isBlank()) {
+            Toast.makeText(this, "Nothing to save yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val conv = ConversationStore.save(this, text = text, mode = active.mode)
+        Toast.makeText(this, "Saved: ${conv.title}", Toast.LENGTH_LONG).show()
+    }
+
+    private fun exportConversation() {
+        val host = SessionHost.peek() ?: return
+        val active = host.active() ?: run {
+            Toast.makeText(this, "No active session", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val text = host.transcript(active.id)
+        if (text.isBlank()) {
+            Toast.makeText(this, "Nothing to export yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingExportText = text
+        val name = (active.label.ifBlank { active.mode } + "_transcript.txt").replace(' ', '_')
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        startActivityForResult(intent, REQUEST_EXPORT_CONVERSATION)
+    }
+
+    private fun importConversation() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "application/json", "text/*"))
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_CONVERSATION)
+    }
+
+    private fun showSavedConversations() {
+        val items = ConversationStore.list(this)
+        if (items.isEmpty()) {
+            Toast.makeText(this, "No saved conversations", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = items.map { "${it.title} (${it.text.length} chars)" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Saved conversations")
+            .setItems(labels) { _, which ->
+                val c = items[which]
+                AlertDialog.Builder(this)
+                    .setTitle(c.title)
+                    .setMessage(c.text.take(3500) + if (c.text.length > 3500) "\n…" else "")
+                    .setPositiveButton("Export") { _, _ ->
+                        pendingExportText = c.text
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TITLE, c.title.replace(' ', '_') + ".txt")
+                        }
+                        startActivityForResult(intent, REQUEST_EXPORT_CONVERSATION)
+                    }
+                    .setNeutralButton("Delete") { _, _ ->
+                        ConversationStore.delete(this, c.id)
+                        Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun toggleFloatingMessenger() {
+        if (!OverlayPermission.canDrawOverlays(this)) {
+            Toast.makeText(this, "Allow draw over apps, then try again", Toast.LENGTH_LONG).show()
+            OverlayPermission.request(this)
+            return
+        }
+        if (FloatingMessengerService.isRunning()) {
+            FloatingMessengerService.hide(this)
+            Toast.makeText(this, "Floating messenger off", Toast.LENGTH_SHORT).show()
+        } else {
+            FloatingMessengerService.show(this)
+            Toast.makeText(this, "Floating messenger on — tap OC bubble", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun shareTranscript() {

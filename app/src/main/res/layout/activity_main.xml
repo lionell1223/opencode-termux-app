@@ -115,6 +115,34 @@
             android:text="@string/open_remote_rea" />
 
         <Button
+            android:id="@+id/button_floating_messenger"
+            style="@style/SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/floating_messenger_on" />
+
+        <Button
+            android:id="@+id/button_overlay_permission"
+            style="@style/SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/overlay_permission" />
+
+        <Button
+            android:id="@+id/button_conversations"
+            style="@style/SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/manage_conversations" />
+
+        <Button
+            android:id="@+id/button_import_conversation"
+            style="@style/SecondaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/import_conversation" />
+
+        <Button
             android:id="@+id/button_resume"
             style="@style/PrimaryButton"
             android:layout_width="match_parent"

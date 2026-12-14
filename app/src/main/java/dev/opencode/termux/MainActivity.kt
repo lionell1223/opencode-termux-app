@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     companion object {
         private var launchedThisProcess = false
         private const val REQUEST_NOTIFICATIONS = 4102
+        private const val REQUEST_IMPORT_CONVERSATION = 4201
+        private const val REQUEST_EXPORT_CONVERSATION = 4202
     }
 
     private lateinit var statusView: TextView
@@ -35,6 +37,12 @@ class MainActivity : Activity() {
     private lateinit var bootstrapButton: Button
     private lateinit var remoteReaButton: Button
     private lateinit var resumeButton: Button
+    private lateinit var floatingButton: Button
+    private lateinit var overlayButton: Button
+    private lateinit var conversationsButton: Button
+    private lateinit var importButton: Button
+    private var pendingExportText: String? = null
+    private var pendingExportName: String = "conversation.txt"
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
     private lateinit var launchToggle: CheckBox
@@ -56,6 +64,10 @@ class MainActivity : Activity() {
         bootstrapButton = findViewById(R.id.button_bootstrap_python)
         remoteReaButton = findViewById(R.id.button_rea_remote)
         resumeButton = findViewById(R.id.button_resume)
+        floatingButton = findViewById(R.id.button_floating_messenger)
+        overlayButton = findViewById(R.id.button_overlay_permission)
+        conversationsButton = findViewById(R.id.button_conversations)
+        importButton = findViewById(R.id.button_import_conversation)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
         wakeToggle = findViewById(R.id.wake_lock_toggle)
         launchToggle = findViewById(R.id.launch_on_start_toggle)
@@ -69,6 +81,10 @@ class MainActivity : Activity() {
         storageButton.setOnClickListener { showStorageAccessDialog() }
         bootstrapButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_BOOTSTRAP) }
         remoteReaButton.setOnClickListener { openRemoteReaWorkflow() }
+        floatingButton.setOnClickListener { toggleFloatingMessenger() }
+        overlayButton.setOnClickListener { requestOverlayPermission() }
+        conversationsButton.setOnClickListener { showSavedConversations() }
+        importButton.setOnClickListener { startImportConversation() }
         diagnosticsButton.setOnClickListener { showDiagnostics() }
         aboutButton.setOnClickListener { showAbout() }
         rootModeToggle.setOnCheckedChangeListener { _, checked ->
@@ -114,6 +130,39 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshEnvironment()
+        refreshFloatingButton()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
+        when (requestCode) {
+            REQUEST_IMPORT_CONVERSATION -> {
+                val conv = ConversationStore.importFromUri(this, uri)
+                if (conv == null) {
+                    Toast.makeText(this, "Import failed", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Imported: ${conv.title}", Toast.LENGTH_LONG).show()
+                    showSavedConversations()
+                }
+            }
+            REQUEST_EXPORT_CONVERSATION -> {
+                val text = pendingExportText
+                pendingExportText = null
+                if (text == null) {
+                    Toast.makeText(this, "Nothing to export", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val ok = ConversationStore.exportText(this, uri, text)
+                Toast.makeText(
+                    this,
+                    if (ok) "Exported" else "Export failed",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -275,6 +324,104 @@ class MainActivity : Activity() {
             .setNegativeButton("Close", null)
             .show()
     }
+
+    
+    private fun refreshFloatingButton() {
+        if (!::floatingButton.isInitialized) return
+        floatingButton.text = if (FloatingMessengerService.isRunning()) {
+            getString(R.string.floating_messenger_off)
+        } else {
+            getString(R.string.floating_messenger_on)
+        }
+        overlayButton.text = if (OverlayPermission.canDrawOverlays(this)) {
+            "Draw over apps: allowed"
+        } else {
+            getString(R.string.overlay_permission)
+        }
+    }
+
+    private fun requestOverlayPermission() {
+        if (OverlayPermission.canDrawOverlays(this)) {
+            Toast.makeText(this, "Draw over apps already allowed", Toast.LENGTH_SHORT).show()
+            refreshFloatingButton()
+            return
+        }
+        Toast.makeText(this, "Enable OpenCode Termux in the next screen", Toast.LENGTH_LONG).show()
+        OverlayPermission.request(this)
+    }
+
+    private fun toggleFloatingMessenger() {
+        if (!OverlayPermission.canDrawOverlays(this)) {
+            requestOverlayPermission()
+            return
+        }
+        if (FloatingMessengerService.isRunning()) {
+            FloatingMessengerService.hide(this)
+            Toast.makeText(this, "Floating messenger closed", Toast.LENGTH_SHORT).show()
+        } else {
+            FloatingMessengerService.show(this)
+            Toast.makeText(this, "Floating messenger on — tap the OC bubble", Toast.LENGTH_LONG).show()
+        }
+        ui.postDelayed({ refreshFloatingButton() }, 400)
+    }
+
+    private fun startImportConversation() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "application/json", "text/*"))
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_CONVERSATION)
+    }
+
+    private fun startExportConversation(text: String, name: String) {
+        pendingExportText = text
+        pendingExportName = name
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        startActivityForResult(intent, REQUEST_EXPORT_CONVERSATION)
+    }
+
+    private fun showSavedConversations() {
+        val items = ConversationStore.list(this)
+        if (items.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Saved conversations")
+                .setMessage("None yet. From a terminal session use Menu → Save conversation, or Import.")
+                .setPositiveButton("Import") { _, _ -> startImportConversation() }
+                .setNegativeButton("Close", null)
+                .show()
+            return
+        }
+        val labels = items.map { c ->
+            val preview = c.text.lineSequence().firstOrNull()?.take(40) ?: ""
+            "${c.title}\n${c.mode} · ${c.text.length} chars · $preview"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Saved conversations")
+            .setItems(labels) { _, which ->
+                val c = items[which]
+                AlertDialog.Builder(this)
+                    .setTitle(c.title)
+                    .setMessage(c.text.take(4000) + if (c.text.length > 4000) "\n…" else "")
+                    .setPositiveButton("Export") { _, _ ->
+                        startExportConversation(c.text, c.title.replace(' ', '_') + ".txt")
+                    }
+                    .setNeutralButton("Delete") { _, _ ->
+                        ConversationStore.delete(this, c.id)
+                        Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+            .setPositiveButton("Import") { _, _ -> startImportConversation() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
 
     private fun showAbout() {
         AlertDialog.Builder(this)
