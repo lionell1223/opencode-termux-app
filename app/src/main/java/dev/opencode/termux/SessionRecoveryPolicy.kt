@@ -5,7 +5,7 @@ package dev.opencode.termux
  * session types that are safe to start again as fresh processes.
  */
 object SessionRecoveryPolicy {
-    private val recoverableModes = setOf("opencode", "linux", "python", "shell")
+    private val recoverableModes = setOf("opencode", "linux", "python", "shell", "bootstrap")
 
     fun encode(modes: List<String>): String =
         modes.filter { it in recoverableModes }.joinToString(",")
