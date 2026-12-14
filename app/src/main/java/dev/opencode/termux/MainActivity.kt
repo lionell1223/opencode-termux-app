@@ -414,10 +414,10 @@ class MainActivity : Activity() {
         }
         if (FloatingMessengerService.isRunning()) {
             FloatingMessengerService.hide(this)
-            Toast.makeText(this, "Floating messenger closed", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Floating terminal companion closed", Toast.LENGTH_SHORT).show()
         } else {
             FloatingMessengerService.show(this)
-            Toast.makeText(this, "Floating messenger on — tap the OC bubble", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Floating terminal companion on — tap the bubble", Toast.LENGTH_LONG).show()
         }
         ui.postDelayed({ refreshFloatingButton() }, 400)
     }
