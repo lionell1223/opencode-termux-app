@@ -136,10 +136,14 @@ class SessionHost : Service(), TerminalSessionClient {
             return START_NOT_STICKY
         }
         drainPending()
-        if (intent == null && roster.all().isEmpty()) {
-            val savedModes = SessionRecoveryPolicy.decode(
-                getSharedPreferences(PREFS, MODE_PRIVATE).getString(RECOVERABLE_MODES, null)
-            )
+        if (roster.all().isEmpty()) {
+            val savedModes = if (intent == null) {
+                SessionRecoveryPolicy.decode(
+                    getSharedPreferences(PREFS, MODE_PRIVATE).getString(RECOVERABLE_MODES, null)
+                )
+            } else {
+                emptyList()
+            }
             if (savedModes.isEmpty()) {
                 stopSelf()
                 return START_NOT_STICKY
