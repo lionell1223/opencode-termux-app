@@ -24,8 +24,6 @@ class MainActivity : Activity() {
     companion object {
         private var launchedThisProcess = false
         private const val REQUEST_NOTIFICATIONS = 4102
-        private const val REQUEST_IMPORT_CONVERSATION = 4201
-        private const val REQUEST_EXPORT_CONVERSATION = 4202
     }
 
     private lateinit var statusView: TextView
@@ -41,8 +39,6 @@ class MainActivity : Activity() {
     private lateinit var overlayButton: Button
     private lateinit var conversationsButton: Button
     private lateinit var importButton: Button
-    private var pendingExportText: String? = null
-    private var pendingExportName: String = "conversation.txt"
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
     private lateinit var launchToggle: CheckBox
@@ -131,38 +127,6 @@ class MainActivity : Activity() {
         super.onResume()
         refreshEnvironment()
         refreshFloatingButton()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data!!
-        when (requestCode) {
-            REQUEST_IMPORT_CONVERSATION -> {
-                val conv = ConversationStore.importFromUri(this, uri)
-                if (conv == null) {
-                    Toast.makeText(this, "Import failed", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this, "Imported: ${conv.title}", Toast.LENGTH_LONG).show()
-                    showSavedConversations()
-                }
-            }
-            REQUEST_EXPORT_CONVERSATION -> {
-                val text = pendingExportText
-                pendingExportText = null
-                if (text == null) {
-                    Toast.makeText(this, "Nothing to export", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                val ok = ConversationStore.exportText(this, uri, text)
-                Toast.makeText(
-                    this,
-                    if (ok) "Exported" else "Export failed",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
     }
 
     override fun onRequestPermissionsResult(
@@ -366,32 +330,29 @@ class MainActivity : Activity() {
     }
 
     private fun startImportConversation() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "application/json", "text/*"))
-        }
-        startActivityForResult(intent, REQUEST_IMPORT_CONVERSATION)
+        val result = ConversationStore.importAll(this)
+        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
     }
 
-    private fun startExportConversation(text: String, name: String) {
-        pendingExportText = text
-        pendingExportName = name
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TITLE, name)
-        }
-        startActivityForResult(intent, REQUEST_EXPORT_CONVERSATION)
+
+    private fun exportAllConversations() {
+        val result = ConversationStore.exportAll(this)
+        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
     }
+
 
     private fun showSavedConversations() {
+        val path = ConversationStore.publicPath(this)
         val items = ConversationStore.list(this)
         if (items.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("Saved conversations")
-                .setMessage("None yet. From a terminal session use Menu → Save conversation, or Import.")
-                .setPositiveButton("Import") { _, _ -> startImportConversation() }
+                .setMessage(
+                    "None yet.\n\nFolder:\n$path\n\n" +
+                        "Save from a terminal session, or drop .txt/.json into that folder and Import all."
+                )
+                .setPositiveButton("Import all") { _, _ -> startImportConversation() }
+                .setNeutralButton("Export all") { _, _ -> exportAllConversations() }
                 .setNegativeButton("Close", null)
                 .show()
             return
@@ -407,8 +368,9 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this)
                     .setTitle(c.title)
                     .setMessage(c.text.take(4000) + if (c.text.length > 4000) "\n…" else "")
-                    .setPositiveButton("Export") { _, _ ->
-                        startExportConversation(c.text, c.title.replace(' ', '_') + ".txt")
+                    .setPositiveButton("Export this") { _, _ ->
+                        val r = ConversationStore.exportOne(this, c)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
                     }
                     .setNeutralButton("Delete") { _, _ ->
                         ConversationStore.delete(this, c.id)
@@ -417,7 +379,8 @@ class MainActivity : Activity() {
                     .setNegativeButton("Close", null)
                     .show()
             }
-            .setPositiveButton("Import") { _, _ -> startImportConversation() }
+            .setPositiveButton("Import all") { _, _ -> startImportConversation() }
+            .setNeutralButton("Export all") { _, _ -> exportAllConversations() }
             .setNegativeButton("Close", null)
             .show()
     }

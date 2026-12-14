@@ -60,11 +60,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
         private const val MENU_IMPORT_CONVERSATION = 19
         private const val MENU_FLOATING_MESSENGER = 20
         private const val MENU_SAVED_CONVERSATIONS = 21
-        private const val REQUEST_EXPORT_CONVERSATION = 4301
-        private const val REQUEST_IMPORT_CONVERSATION = 4302
     }
-
-    private var pendingExportText: String? = null
 
 
     private lateinit var terminalView: TerminalView
@@ -179,30 +175,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
         SessionHost.request(this, mode, intent.getStringExtra(EXTRA_INPUT))
         intent.removeExtra(EXTRA_MODE)
         intent.removeExtra(EXTRA_INPUT)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data!!
-        when (requestCode) {
-            REQUEST_EXPORT_CONVERSATION -> {
-                val text = pendingExportText
-                pendingExportText = null
-                if (text == null) return
-                val ok = ConversationStore.exportText(this, uri, text)
-                Toast.makeText(this, if (ok) "Exported" else "Export failed", Toast.LENGTH_LONG).show()
-            }
-            REQUEST_IMPORT_CONVERSATION -> {
-                val conv = ConversationStore.importFromUri(this, uri)
-                Toast.makeText(
-                    this,
-                    if (conv != null) "Imported: ${conv.title}" else "Import failed",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
     }
 
     override fun onRequestPermissionsResult(
@@ -372,8 +344,8 @@ class TerminalActivity : Activity(), TerminalViewClient {
         menu.menu.add(0, MENU_COMMAND, 6, "Send command")
         menu.menu.add(0, MENU_CLOSE, 7, "Close this session")
         menu.menu.add(0, MENU_SAVE_CONVERSATION, 8, "Save conversation")
-        menu.menu.add(0, MENU_EXPORT_CONVERSATION, 9, "Export conversation")
-        menu.menu.add(0, MENU_IMPORT_CONVERSATION, 10, "Import conversation")
+        menu.menu.add(0, MENU_EXPORT_CONVERSATION, 9, "Export all conversations")
+        menu.menu.add(0, MENU_IMPORT_CONVERSATION, 10, "Import all conversations")
         menu.menu.add(0, MENU_SAVED_CONVERSATIONS, 11, "Saved conversations")
         menu.menu.add(0, MENU_FLOATING_MESSENGER, 12, "Floating messenger")
         menu.menu.add(0, MENU_SHARE, 13, "Share transcript")
@@ -455,43 +427,43 @@ class TerminalActivity : Activity(), TerminalViewClient {
             return
         }
         val conv = ConversationStore.save(this, text = text, mode = active.mode)
-        Toast.makeText(this, "Saved: ${conv.title}", Toast.LENGTH_LONG).show()
+        val path = ConversationStore.publicPath(this)
+        Toast.makeText(this, "Saved: ${conv.title}\n→ $path", Toast.LENGTH_LONG).show()
     }
+
 
     private fun exportConversation() {
-        val host = SessionHost.peek() ?: return
-        val active = host.active() ?: run {
-            Toast.makeText(this, "No active session", Toast.LENGTH_SHORT).show()
-            return
+        // Export active session first (save), then dump ALL conversations to the fixed folder.
+        val host = SessionHost.peek()
+        val active = host?.active()
+        if (active != null) {
+            val text = host.transcript(active.id)
+            if (text.isNotBlank()) {
+                ConversationStore.save(this, text = text, mode = active.mode)
+            }
         }
-        val text = host.transcript(active.id)
-        if (text.isBlank()) {
-            Toast.makeText(this, "Nothing to export yet", Toast.LENGTH_SHORT).show()
-            return
-        }
-        pendingExportText = text
-        val name = (active.label.ifBlank { active.mode } + "_transcript.txt").replace(' ', '_')
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TITLE, name)
-        }
-        startActivityForResult(intent, REQUEST_EXPORT_CONVERSATION)
+        val result = ConversationStore.exportAll(this)
+        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
     }
+
 
     private fun importConversation() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "application/json", "text/*"))
-        }
-        startActivityForResult(intent, REQUEST_IMPORT_CONVERSATION)
+        val result = ConversationStore.importAll(this)
+        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
     }
 
+
     private fun showSavedConversations() {
+        val path = ConversationStore.publicPath(this)
         val items = ConversationStore.list(this)
         if (items.isEmpty()) {
-            Toast.makeText(this, "No saved conversations", Toast.LENGTH_SHORT).show()
+            AlertDialog.Builder(this)
+                .setTitle("Saved conversations")
+                .setMessage("None yet.\n\nFolder:\n$path\n\nDrop .txt/.json there and Import all.")
+                .setPositiveButton("Import all") { _, _ -> importConversation() }
+                .setNeutralButton("Export all") { _, _ -> exportConversation() }
+                .setNegativeButton("Close", null)
+                .show()
             return
         }
         val labels = items.map { "${it.title} (${it.text.length} chars)" }.toTypedArray()
@@ -502,14 +474,9 @@ class TerminalActivity : Activity(), TerminalViewClient {
                 AlertDialog.Builder(this)
                     .setTitle(c.title)
                     .setMessage(c.text.take(3500) + if (c.text.length > 3500) "\n…" else "")
-                    .setPositiveButton("Export") { _, _ ->
-                        pendingExportText = c.text
-                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TITLE, c.title.replace(' ', '_') + ".txt")
-                        }
-                        startActivityForResult(intent, REQUEST_EXPORT_CONVERSATION)
+                    .setPositiveButton("Export this") { _, _ ->
+                        val r = ConversationStore.exportOne(this, c)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
                     }
                     .setNeutralButton("Delete") { _, _ ->
                         ConversationStore.delete(this, c.id)
@@ -518,9 +485,12 @@ class TerminalActivity : Activity(), TerminalViewClient {
                     .setNegativeButton("Close", null)
                     .show()
             }
+            .setPositiveButton("Import all") { _, _ -> importConversation() }
+            .setNeutralButton("Export all") { _, _ -> exportConversation() }
             .setNegativeButton("Close", null)
             .show()
     }
+
 
     private fun toggleFloatingMessenger() {
         if (!OverlayPermission.canDrawOverlays(this)) {

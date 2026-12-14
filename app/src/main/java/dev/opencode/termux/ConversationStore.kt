@@ -1,12 +1,9 @@
 package dev.opencode.termux
 
 import android.content.Context
-import android.net.Uri
+import android.os.Environment
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -14,9 +11,13 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Save / list / import / export session conversations.
- * Local store: filesDir/conversations/*.json
- * Import/export uses Storage Access Framework URIs (no MANAGE_EXTERNAL_STORAGE required).
+ * Conversation save + bulk import/export with **no file picker**.
+ *
+ * Internal store:  filesDir/conversations/*.json
+ * Shared folder:   /sdcard/OpenCodeTermux/conversations/  (when all-files access granted)
+ * Fallback folder:  context.getExternalFilesDir()/OpenCodeTermux/conversations/
+ *
+ * Export all / Import all operate on every file in the shared folder automatically.
  */
 object ConversationStore {
 
@@ -29,18 +30,51 @@ object ConversationStore {
         val text: String
     )
 
-    private fun dir(context: Context): File {
+    data class BulkResult(
+        val ok: Int,
+        val failed: Int,
+        val path: String,
+        val message: String
+    )
+
+    private const val FOLDER_NAME = "OpenCodeTermux/conversations"
+
+    private fun internalDir(context: Context): File {
         val d = File(context.filesDir, "conversations")
         if (!d.exists()) d.mkdirs()
         return d
     }
 
     private fun fileFor(context: Context, id: String): File =
-        File(dir(context), "$id.json")
+        File(internalDir(context), "$id.json")
+
+    /**
+     * Preferred public export/import directory.
+     * Uses /sdcard when StorageAccess is granted; otherwise app external files dir
+     * (always writable, no permission dialog).
+     */
+    fun publicDir(context: Context): File {
+        val root = if (StorageAccess.hasAccess(context)) {
+            StorageAccess.storageRoot(context)
+                ?: Environment.getExternalStorageDirectory()
+        } else {
+            null
+        }
+        val base = if (root != null && root.exists()) {
+            File(root, FOLDER_NAME)
+        } else {
+            File(context.getExternalFilesDir(null) ?: context.filesDir, FOLDER_NAME)
+        }
+        if (!base.exists()) base.mkdirs()
+        return base
+    }
+
+    fun publicPath(context: Context): String = publicDir(context).absolutePath
 
     fun list(context: Context): List<Conversation> {
         val out = ArrayList<Conversation>()
-        val files = dir(context).listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptyList()
+        val files = internalDir(context).listFiles { f -> f.isFile && f.name.endsWith(".json") }
+            ?: return emptyList()
         for (f in files) {
             try {
                 val c = readFile(f) ?: continue
@@ -61,6 +95,7 @@ object ConversationStore {
         }
     }
 
+    /** Save to internal store and mirror to the public folder (json + txt). */
     fun save(
         context: Context,
         text: String,
@@ -70,8 +105,7 @@ object ConversationStore {
     ): Conversation {
         val now = System.currentTimeMillis()
         val id = existingId ?: UUID.randomUUID().toString()
-        val safeTitle = title?.takeIf { it.isNotBlank() }
-            ?: defaultTitle(mode, now)
+        val safeTitle = title?.takeIf { it.isNotBlank() } ?: defaultTitle(mode, now)
         val created = get(context, id)?.createdAt ?: now
         val conv = Conversation(
             id = id,
@@ -82,88 +116,140 @@ object ConversationStore {
             text = text
         )
         writeFile(fileFor(context, id), conv)
+        mirrorToPublic(context, conv)
         return conv
     }
 
     fun delete(context: Context, id: String): Boolean {
         val f = fileFor(context, id)
-        return !f.exists() || f.delete()
-    }
-
-    /** Export conversation body as plain UTF-8 text to a SAF document URI. */
-    fun exportText(context: Context, uri: Uri, text: String): Boolean {
-        return try {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
-                OutputStreamWriter(os, StandardCharsets.UTF_8).use { w ->
-                    w.write(text)
-                    w.flush()
-                }
+        val ok = !f.exists() || f.delete()
+        val pub = publicDir(context)
+        pub.listFiles()?.forEach { file ->
+            if (file.name.contains(id.take(8)) || file.nameWithoutExtension == id) {
+                runCatching { file.delete() }
             }
-            true
-        } catch (_: Exception) {
-            false
         }
-    }
-
-    /** Export full conversation metadata + text as JSON. */
-    fun exportJson(context: Context, uri: Uri, conversation: Conversation): Boolean {
-        return try {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
-                OutputStreamWriter(os, StandardCharsets.UTF_8).use { w ->
-                    w.write(toJson(conversation).toString(2))
-                    w.flush()
-                }
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
+        return ok
     }
 
     /**
-     * Import from SAF URI. Accepts plain text or JSON with a "text" field.
-     * Returns the saved Conversation or null on failure.
+     * Export **all** saved conversations to the public folder.
+     * Writes both `.json` (full metadata) and `.txt` (plain transcript) per item.
+     * No picker — always the same path.
      */
-    fun importFromUri(context: Context, uri: Uri, mode: String = "imported"): Conversation? {
-        return try {
-            val raw = context.contentResolver.openInputStream(uri)?.use { ins ->
-                BufferedReader(InputStreamReader(ins, StandardCharsets.UTF_8)).readText()
-            } ?: return null
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return null
-
-            val displayName = queryDisplayName(context, uri) ?: "import"
-            if (trimmed.startsWith("{")) {
-                try {
-                    val obj = JSONObject(trimmed)
-                    val text = obj.optString("text", trimmed)
-                    val title = obj.optString("title", displayName)
-                    val m = obj.optString("mode", mode)
-                    return save(context, text = text, mode = m, title = title)
-                } catch (_: Exception) {
-                    // fall through to plain text
-                }
+    fun exportAll(context: Context): BulkResult {
+        val dest = publicDir(context)
+        if (!dest.exists() && !dest.mkdirs()) {
+            return BulkResult(0, 1, dest.absolutePath, "Cannot create ${dest.absolutePath}")
+        }
+        val items = list(context)
+        if (items.isEmpty()) {
+            return BulkResult(0, 0, dest.absolutePath, "No conversations to export → ${dest.absolutePath}")
+        }
+        var ok = 0
+        var failed = 0
+        for (c in items) {
+            try {
+                mirrorToPublic(context, c)
+                ok++
+            } catch (_: Exception) {
+                failed++
             }
-            save(context, text = raw, mode = mode, title = displayName.removeSuffix(".txt").removeSuffix(".json"))
-        } catch (_: Exception) {
-            null
+        }
+        return BulkResult(
+            ok = ok,
+            failed = failed,
+            path = dest.absolutePath,
+            message = "Exported $ok file set(s) → ${dest.absolutePath}" +
+                if (failed > 0) " ($failed failed)" else ""
+        )
+    }
+
+    /**
+     * Import **all** `.json` / `.txt` files from the public folder into the internal store.
+     * No picker — scans the fixed directory.
+     */
+    fun importAll(context: Context): BulkResult {
+        val src = publicDir(context)
+        if (!src.isDirectory) {
+            src.mkdirs()
+            return BulkResult(0, 0, src.absolutePath, "Folder empty/created → ${src.absolutePath}")
+        }
+        val files = src.listFiles { f ->
+            f.isFile && (f.name.endsWith(".json", true) || f.name.endsWith(".txt", true))
+        } ?: emptyArray()
+        if (files.isEmpty()) {
+            return BulkResult(0, 0, src.absolutePath, "No .json/.txt in ${src.absolutePath}")
+        }
+        var ok = 0
+        var failed = 0
+        val seenText = HashSet<String>()
+        for (f in files.sortedBy { it.name }) {
+            try {
+                val conv = when {
+                    f.name.endsWith(".json", true) -> readFile(f)
+                    else -> {
+                        val text = f.readText(StandardCharsets.UTF_8)
+                        if (text.isBlank()) null
+                        else Conversation(
+                            id = UUID.randomUUID().toString(),
+                            title = f.nameWithoutExtension,
+                            mode = "imported",
+                            createdAt = f.lastModified(),
+                            updatedAt = System.currentTimeMillis(),
+                            text = text
+                        )
+                    }
+                }
+                if (conv == null || conv.text.isBlank()) {
+                    failed++
+                    continue
+                }
+                val key = conv.text.hashCode().toString() + ":" + conv.text.length
+                if (key in seenText) continue
+                seenText.add(key)
+                writeFile(fileFor(context, conv.id), conv)
+                ok++
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        return BulkResult(
+            ok = ok,
+            failed = failed,
+            path = src.absolutePath,
+            message = "Imported $ok → internal store from ${src.absolutePath}" +
+                if (failed > 0) " ($failed failed)" else ""
+        )
+    }
+
+    fun exportOne(context: Context, conversation: Conversation): BulkResult {
+        return try {
+            mirrorToPublic(context, conversation)
+            val dest = publicDir(context)
+            BulkResult(1, 0, dest.absolutePath, "Exported ${conversation.title} → ${dest.absolutePath}")
+        } catch (e: Exception) {
+            BulkResult(0, 1, publicPath(context), "Export failed: ${e.message}")
         }
     }
 
-    private fun queryDisplayName(context: Context, uri: Uri): String? {
-        return try {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                }
-        } catch (_: Exception) {
-            null
-        }
+    private fun mirrorToPublic(context: Context, c: Conversation) {
+        val dest = publicDir(context)
+        if (!dest.exists()) dest.mkdirs()
+        val base = safeFileName(c.title, c.id)
+        File(dest, "$base.json").writeText(toJson(c).toString(2), StandardCharsets.UTF_8)
+        File(dest, "$base.txt").writeText(c.text, StandardCharsets.UTF_8)
+    }
+
+    private fun safeFileName(title: String, id: String): String {
+        val cleaned = title.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_')
+        val base = if (cleaned.isBlank()) id.take(8) else cleaned.take(48)
+        return "${base}_${id.take(8)}"
     }
 
     private fun defaultTitle(mode: String, at: Long): String {
-        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        return "$mode ${fmt.format(Date(at))}"
+        val fmt = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US)
+        return "${mode}_${fmt.format(Date(at))}"
     }
 
     private fun toJson(c: Conversation): JSONObject {
@@ -177,9 +263,20 @@ object ConversationStore {
     }
 
     private fun readFile(f: File): Conversation? {
-        val obj = JSONObject(f.readText(StandardCharsets.UTF_8))
+        val raw = f.readText(StandardCharsets.UTF_8)
+        if (raw.isBlank()) return null
+        if (!raw.trimStart().startsWith("{")) {
+            return Conversation(
+                id = f.nameWithoutExtension,
+                title = f.nameWithoutExtension,
+                mode = "imported",
+                createdAt = f.lastModified(),
+                updatedAt = f.lastModified(),
+                text = raw
+            )
+        }
+        val obj = JSONObject(raw)
         val text = obj.optString("text", "")
-        if (text.isEmpty() && !obj.has("text")) return null
         return Conversation(
             id = obj.optString("id", f.nameWithoutExtension),
             title = obj.optString("title", f.nameWithoutExtension),
