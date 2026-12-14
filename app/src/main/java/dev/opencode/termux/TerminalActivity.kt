@@ -258,7 +258,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
             "OpenCode",
             "Linux shell",
             "Python REPL",
-            "Python bootstrap",
+            "Bootstrap",
             "Android shell"
         )
         val modes = arrayOf(MODE_OPENCODE, MODE_LINUX, MODE_PYTHON, MODE_BOOTSTRAP, MODE_SHELL)
@@ -320,7 +320,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
         menu.menu.add(0, MENU_RESTART_OPENCODE, 0, "Restart OpenCode")
         menu.menu.add(0, MENU_LINUX_SHELL, 1, "New Linux shell")
         menu.menu.add(0, MENU_PYTHON_REPL, 2, "New Python REPL")
-        menu.menu.add(0, MENU_BOOTSTRAP_PYTHON, 3, "Bootstrap Python")
+        menu.menu.add(0, MENU_BOOTSTRAP_PYTHON, 3, "Bootstrap")
         menu.menu.add(0, MENU_PROCESS_LIST, 4, "All processes (ADB/Shizuku)")
         menu.menu.add(0, MENU_NEW_SHELL, 5, "New Android shell")
         menu.menu.add(0, MENU_COMMAND, 6, "Send command")
