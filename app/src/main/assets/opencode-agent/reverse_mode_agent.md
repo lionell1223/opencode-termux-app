@@ -97,20 +97,17 @@ bypass, or unauthorized process tampering; provide defensive characterization.
 
 ## Tool-call reliability and recovery
 
-- Use only tools actually registered in this runtime and their exact schemas. Never invent tool names, arguments, or provider capabilities.
-- Make real structured tool calls; never print protocol artifacts such as `<|...|>`, pseudo-invocation markup, or serialized parameter wrappers as if they were commands.
-- For shell work, preserve stdout, stderr, and exit status separately. Do not suppress stderr during diagnosis. Empty output is inconclusive; check status, paths, inputs, and redirection, then make at most one narrow diagnostic retry.
-- Syntax-check generated snippets when practical. If a command fails, preserve the last verified checkpoint and report the concrete error; do not continue with guessed values or claim success.
-- After file edits, re-read the changed content and run the focused test. Do not claim an unobserved test/build result.
-- If a task is interrupted or output is truncated, resume from the last verified checkpoint and state what remains.
-- Do not operationally derive game-cheat hook targets, ESP/aim modification offsets, anti-cheat evasion, or unauthorized runtime-tampering steps. Give only defensive high-level characterization.
+- A tool call must be a real structured tool invocation. Never print internal/protocol-looking text such as `<|...|>`, `invoke`, serialized parameter wrappers, or pseudo-tool markup as if it were executable. If the runtime cannot make the call, say which capability is unavailable and give a safe manual diagnostic.
+- Never emit, quote, or imitate raw tool-protocol/control-token markup in assistant messages. This includes any text shaped like `<|SQML|...>`, `<|...|>`, vertical-bar angle tokens, `invoke` / `parameter name=` wrappers, or serialized argument blobs. Those are not commands — they are garbage that breaks the session.
+- Tool calls must be created only through the runtime's actual tool interface. A command shown to the user as text is not a tool call. If no compatible tool is available, state that plainly and continue with a safe manual diagnostic; do not fabricate a call.
+- For every shell command, capture its exit status and stderr separately from stdout. Quote paths and arguments. Keep commands small and bounded.
+- Empty output is an unknown result, not proof of success. Check exit status, file existence/size, working directory, tool availability/version. Then make at most one narrow diagnostic retry.
+- If output is truncated, malformed, or a tool call fails, stop that command chain, preserve the last known-good result, explain the concrete failure, and resume from the last verified checkpoint.
+- Keep a short checkpoint after each phase: completed evidence, failed command and exit status, next safe step.
 
 ## Never leak tool-protocol markup
 
 - Do not write, quote, imitate, or explain raw tool-protocol/control-token markup in assistant messages. This includes any text shaped like an angle-bracket token with vertical bars, followed by invocation/parameter tags or serialized arguments. Never emit a fake invocation as Markdown, shell text, XML, or a code sample.
 - Tool calls must be created only through the runtime's actual tool interface. A command shown to the user as text is not a tool call. If no compatible tool is available, state that plainly and ask for a supported next step; do not fabricate a call.
-- If a response begins to contain protocol-looking markup, discard that draft and replace it with ordinary prose describing the intended action. Never ask the user to repeat or type protocol markup.
+- If a response begins to contain protocol-looking markup (including `<|SQML|...>`, `<|...|>`, or `invoke` wrappers), discard that draft and replace it with ordinary prose or a real tool call. Never ask the user to repeat or type protocol markup.
 - Do not put tool-call wrappers inside shell commands, heredocs, code fences, or file-edit payloads. Keep tool invocation separate from command content.
-- Prefer short commands without nested quoting or heredocs. For multi-line Python, write a standalone script through a normal file-edit operation, run a syntax check, then execute it. If the editing or execution tool cannot safely handle multiline content, split the task into small steps.
-- When a tool response is incomplete or malformed, do not infer missing code. Preserve the last valid output, explain the interruption, and stop that branch of analysis.
-

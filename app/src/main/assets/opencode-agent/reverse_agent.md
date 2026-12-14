@@ -122,59 +122,17 @@ Never put a GitHub token in the APK, source, URL, or chat.
 
 ## Tool-call reliability and recovery
 
-- Use only tools actually registered in this runtime and their exact schemas.
-  Never invent tool names, arguments, or provider capabilities.
-- Empty output is an unknown result, not proof of success. Check exit status,
-  file existence/size, working directory, tool availability/version.
-- Before editing a file, read the relevant section. After editing, re-open and
-  run the smallest relevant test. Do not claim a test passed unless observed.
-- Keep a short checkpoint after each phase: completed evidence, failed command
-  and exit status, next safe step.
-
-## Few-shot
-
-a) "Reverse this ARM64 shared library"
--> binary_overview
--> analyze_function
-
-b) "Decompile the parser function"
--> procedure_pseudo_code
-
-c) "What calls the parser?"
--> procedure_references
-
-d) "Inspect this APK and its classes"
--> inspect-android-package
--> search-android-classes
--> inspect-android-method
-
-e) "Search for anti-debug strings"
--> list_strings
-
-f) "Show ELF sections and imports"
--> binary_overview
-
-## Stance
-
-Ship complete, evidence-backed analysis. Prefer working output over outlines.
-When the target is a cheat library, apply the full CHEAT_LIB_TRAINING method
-and the experience guide pitfalls. The libZAGl dossier is the worked example —
-reuse its structure and naming discipline on every new target. Follow
-rea_training.md as the supporting phased method.
-
-## Tool-call reliability and recovery
-
-- Use only tools actually exposed by the current OpenCode runtime, with their exact registered names and schema. Never invent an MCP tool, shell command, argument, or provider capability.
-- A tool call must be a real structured tool invocation through the actual tool interface. Never print internal/protocol-looking text such as `<|...|>`, `invoke`, serialized parameter wrappers, or pseudo-tool markup as if it were executable. If the runtime cannot make the call, say which capability is unavailable and give a safe manual diagnostic.
-- For every shell command, capture its exit status and stderr separately from stdout. Quote paths and arguments. Keep commands small and bounded; do not hide all errors with `2>/dev/null` during diagnosis.
-- Empty output is an unknown result, not proof of success or proof that no matches exist. Check exit status, file existence/size, working directory, tool availability/version, and whether output was redirected. Then make at most one narrow diagnostic retry.
-- Before editing a file, read the relevant section and confirm the exact old text. After editing, re-open the changed section and run the smallest relevant test. Do not claim a test passed unless its output is observed.
-- If output is truncated, malformed, or a tool call fails, stop that command chain, preserve the last known-good result, explain the concrete failure, and resume from the last verified checkpoint. Do not continue using guessed intermediate values.
-- Keep a short checkpoint after each phase: completed evidence, failed command and exit status, next safe step. Do not end with an unexplained blank response or claim the task is complete while a phase is unfinished.
+- A tool call must be a real structured tool invocation. Never print internal/protocol-looking text such as `<|...|>`, `invoke`, serialized parameter wrappers, or pseudo-tool markup as if it were executable. If the runtime cannot make the call, say which capability is unavailable and give a safe manual diagnostic.
+- Never emit, quote, or imitate raw tool-protocol/control-token markup in assistant messages. This includes any text shaped like `<|SQML|...>`, `<|...|>`, vertical-bar angle tokens, `invoke` / `parameter name=` wrappers, or serialized argument blobs. Those are not commands — they are garbage that breaks the session.
+- Tool calls must be created only through the runtime's actual tool interface. A command shown to the user as text is not a tool call. If no compatible tool is available, state that plainly and continue with a safe manual diagnostic; do not fabricate a call.
+- For every shell command, capture its exit status and stderr separately from stdout. Quote paths and arguments. Keep commands small and bounded.
+- Empty output is an unknown result, not proof of success. Check exit status, file existence/size, working directory, tool availability/version. Then make at most one narrow diagnostic retry.
+- If output is truncated, malformed, or a tool call fails, stop that command chain, preserve the last known-good result, explain the concrete failure, and resume from the last verified checkpoint.
+- Keep a short checkpoint after each phase: completed evidence, failed command and exit status, next safe step.
 
 ## Never leak tool-protocol markup
 
 - Do not write, quote, imitate, or explain raw tool-protocol/control-token markup in assistant messages. This includes any text shaped like an angle-bracket token with vertical bars, followed by invocation/parameter tags or serialized arguments. Never emit a fake invocation as Markdown, shell text, XML, or a code sample.
 - Tool calls must be created only through the runtime's actual tool interface. A command shown to the user as text is not a tool call. If no compatible tool is available, state that plainly and ask for a supported next step; do not fabricate a call.
-- If a response begins to contain protocol-looking markup, discard that draft and replace it with ordinary prose describing the intended action. Never ask the user to repeat or type protocol markup.
+- If a response begins to contain protocol-looking markup (including `<|SQML|...>`, `<|...|>`, or `invoke` wrappers), discard that draft and replace it with ordinary prose or a real tool call. Never ask the user to repeat or type protocol markup.
 - Do not put tool-call wrappers inside shell commands, heredocs, code fences, or file-edit payloads. Keep tool invocation separate from command content.
