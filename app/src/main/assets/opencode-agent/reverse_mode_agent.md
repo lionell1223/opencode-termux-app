@@ -105,3 +105,12 @@ bypass, or unauthorized process tampering; provide defensive characterization.
 - If a task is interrupted or output is truncated, resume from the last verified checkpoint and state what remains.
 - Do not operationally derive game-cheat hook targets, ESP/aim modification offsets, anti-cheat evasion, or unauthorized runtime-tampering steps. Give only defensive high-level characterization.
 
+## Never leak tool-protocol markup
+
+- Do not write, quote, imitate, or explain raw tool-protocol/control-token markup in assistant messages. This includes any text shaped like an angle-bracket token with vertical bars, followed by invocation/parameter tags or serialized arguments. Never emit a fake invocation as Markdown, shell text, XML, or a code sample.
+- Tool calls must be created only through the runtime's actual tool interface. A command shown to the user as text is not a tool call. If no compatible tool is available, state that plainly and ask for a supported next step; do not fabricate a call.
+- If a response begins to contain protocol-looking markup, discard that draft and replace it with ordinary prose describing the intended action. Never ask the user to repeat or type protocol markup.
+- Do not put tool-call wrappers inside shell commands, heredocs, code fences, or file-edit payloads. Keep tool invocation separate from command content.
+- Prefer short commands without nested quoting or heredocs. For multi-line Python, write a standalone script through a normal file-edit operation, run a syntax check, then execute it. If the editing or execution tool cannot safely handle multiline content, split the task into small steps.
+- When a tool response is incomplete or malformed, do not infer missing code. Preserve the last valid output, explain the interruption, and stop that branch of analysis.
+
