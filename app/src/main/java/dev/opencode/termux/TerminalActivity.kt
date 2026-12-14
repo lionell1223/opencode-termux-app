@@ -42,11 +42,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
         private const val MENU_RESTART_OPENCODE = 1
         private const val MENU_NEW_SHELL = 2
         private const val MENU_PASTE = 3
-        private const val MENU_KEYBOARD = 4
-        private const val MENU_FONT_UP = 5
-        private const val MENU_FONT_DOWN = 6
         private const val MENU_DIAGNOSTICS = 7
-        private const val MENU_ABOUT = 8
         private const val MENU_LINUX_SHELL = 9
         private const val MENU_PYTHON_REPL = 10
         private const val MENU_GRANT_STORAGE = 11
@@ -54,7 +50,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
         private const val MENU_PROCESS_LIST = 13
         private const val MENU_CLOSE = 14
         private const val MENU_COMMAND = 16
-        private const val MENU_FLOATING_MESSENGER = 20
     }
 
 
@@ -64,11 +59,9 @@ class TerminalActivity : Activity(), TerminalViewClient {
     private lateinit var keysContainer: LinearLayout
     private lateinit var tabsContainer: LinearLayout
     private lateinit var menuButton: Button
-    private lateinit var keyboardButton: Button
     private lateinit var pasteButton: Button
 
     private var prepared: OpenCodeEnvironment.Prepared? = null
-    private var fontSize = FontScale.DEFAULT
     private var tabSignature = ""
     private var shownStatus: String? = null
 
@@ -117,20 +110,14 @@ class TerminalActivity : Activity(), TerminalViewClient {
         keysContainer = findViewById(R.id.extra_keys)
         tabsContainer = findViewById(R.id.session_tabs)
         menuButton = findViewById(R.id.button_menu)
-        keyboardButton = findViewById(R.id.button_keyboard)
         pasteButton = findViewById(R.id.button_paste)
         findViewById<Button>(R.id.button_new_session).setOnClickListener { showNewSessionDialog() }
 
-        fontSize = getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE)
-            .getInt("font_size", FontScale.DEFAULT)
-            .coerceIn(FontScale.MIN, FontScale.MAX)
-
         terminalView.setTerminalViewClient(this)
-        terminalView.setTextSize(fontSize)
+        terminalView.setTextSize(FontScale.DEFAULT)
         terminalView.setTypeface(Typeface.MONOSPACE)
         terminalView.requestFocus()
 
-        keyboardButton.setOnClickListener { showKeyboard() }
         pasteButton.setOnClickListener { pasteFromClipboard() }
         menuButton.setOnClickListener { showMenu() }
         errorBanner.setOnClickListener { errorBanner.visibility = View.GONE }
@@ -338,14 +325,9 @@ class TerminalActivity : Activity(), TerminalViewClient {
         menu.menu.add(0, MENU_NEW_SHELL, 5, "New Android shell")
         menu.menu.add(0, MENU_COMMAND, 6, "Send command")
         menu.menu.add(0, MENU_CLOSE, 7, "Close this session")
-        menu.menu.add(0, MENU_FLOATING_MESSENGER, 12, "Floating terminal bubble")
         menu.menu.add(0, MENU_GRANT_STORAGE, 9, "Grant file access")
         menu.menu.add(0, MENU_PASTE, 10, "Paste")
-        menu.menu.add(0, MENU_KEYBOARD, 11, "Keyboard")
-        menu.menu.add(0, MENU_FONT_UP, 12, "Font size +")
-        menu.menu.add(0, MENU_FONT_DOWN, 13, "Font size -")
         menu.menu.add(0, MENU_DIAGNOSTICS, 14, "Diagnostics")
-        menu.menu.add(0, MENU_ABOUT, 15, "About")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_RESTART_OPENCODE -> {
@@ -365,14 +347,9 @@ class TerminalActivity : Activity(), TerminalViewClient {
                     SessionHost.peek()?.active()?.let { confirmClose(it.id, it.label) }
                     true
                 }
-                MENU_FLOATING_MESSENGER -> { toggleFloatingMessenger(); true }
                 MENU_GRANT_STORAGE -> { showStorageAccessDialog(); true }
                 MENU_PASTE -> { pasteFromClipboard(); true }
-                MENU_KEYBOARD -> { showKeyboard(); true }
-                MENU_FONT_UP -> { changeFontSize(1); true }
-                MENU_FONT_DOWN -> { changeFontSize(-1); true }
                 MENU_DIAGNOSTICS -> { showDiagnostics(); true }
-                MENU_ABOUT -> { showAbout(); true }
                 else -> false
             }
         }
@@ -399,21 +376,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
             .show()
     }
 
-
-    private fun toggleFloatingMessenger() {
-        if (!OverlayPermission.canDrawOverlays(this)) {
-            Toast.makeText(this, "Allow draw over apps, then try again", Toast.LENGTH_LONG).show()
-            OverlayPermission.request(this)
-            return
-        }
-        if (FloatingMessengerService.isRunning()) {
-            FloatingMessengerService.hide(this)
-            Toast.makeText(this, "Floating terminal bubble hidden", Toast.LENGTH_SHORT).show()
-        } else {
-            FloatingMessengerService.show(this)
-            Toast.makeText(this, "Floating terminal bubble ready — tap the circle", Toast.LENGTH_LONG).show()
-        }
-    }
 
     private fun showProcessVisibility() {
         val rish = ProcessVisibility.findRish()
@@ -457,14 +419,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
             .show()
     }
 
-    private fun changeFontSize(delta: Int) {
-        val next = (fontSize + delta).coerceIn(FontScale.MIN, FontScale.MAX)
-        if (next == fontSize) return
-        fontSize = next
-        terminalView.setTextSize(fontSize)
-        getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE).edit().putInt("font_size", fontSize).apply()
-    }
-
     private fun showDiagnostics() {
         val env = prepared ?: runCatching { OpenCodeEnvironment.prepare(this) }.getOrNull()
         prepared = env
@@ -481,24 +435,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
             .setMessage(withSessions)
             .setPositiveButton("Copy") { _, _ -> copyToClipboard(withSessions) }
             .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun showAbout() {
-        AlertDialog.Builder(this)
-            .setTitle("About OpenCode Termux")
-            .setMessage(
-                "OpenCode Termux 2.2.0 keeps OpenCode, Linux and Android shell sessions " +
-                    "alive in a foreground service after you leave this screen. Pinch to change " +
-                    "the font. Long-press a link to open it. Long-press CTRL or ALT to lock the modifier.\n\n" +
-                    "The Linux environment uses PRoot with Alpine and includes Python 3, pip, bash, " +
-                    "nano, git and curl. Root mode, when su exists, chroots into the same " +
-                    "/home/opencode tree.\n\n" +
-                    "Terminal engine: termux/termux-app. Native binary: Hope2333/opencode-termux. " +
-                    "OpenCode: anomalyco/opencode. PRoot: termux/proot.\n\n" +
-                    "License: GPL-3.0-only. Third-party licenses are in NOTICE and third_party/."
-            )
-            .setPositiveButton("Close", null)
             .show()
     }
 
@@ -605,15 +541,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
             .onFailure { Toast.makeText(this, "No app can open that link", Toast.LENGTH_SHORT).show() }
     }
 
-    override fun onScale(scale: Float): Float {
-        val next = FontScale.apply(fontSize, scale)
-        if (next != fontSize) {
-            fontSize = next
-            terminalView.setTextSize(fontSize)
-            getSharedPreferences(SessionHost.PREFS, MODE_PRIVATE).edit().putInt("font_size", fontSize).apply()
-        }
-        return 1f
-    }
+    override fun onScale(scale: Float): Float = 1f
 
     override fun onSingleTapUp(event: MotionEvent) {
         showKeyboard()
