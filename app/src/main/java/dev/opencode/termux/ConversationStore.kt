@@ -109,7 +109,7 @@ object ConversationStore {
             text = text
         )
         writeFile(fileFor(context, id), conv)
-        mirrorToPublic(context, conv)
+        runCatching { mirrorToPublic(context, conv) }
         return conv
     }
 
@@ -221,10 +221,12 @@ object ConversationStore {
 
     private fun mirrorToPublic(context: Context, c: Conversation) {
         val dest = publicDir(context)
-        if (!dest.exists()) dest.mkdirs()
+        if (!dest.exists() && !dest.mkdirs()) {
+            throw IllegalStateException("Cannot create export folder: " + dest.absolutePath)
+        }
         val base = safeFileName(c.title, c.id)
-        File(dest, "$base.json").writeText(toJson(c).toString(2), StandardCharsets.UTF_8)
-        File(dest, "$base.txt").writeText(c.text, StandardCharsets.UTF_8)
+        atomicWrite(File(dest, "$base.json"), toJson(c).toString(2))
+        atomicWrite(File(dest, "$base.txt"), c.text)
     }
 
     private fun safeFileName(title: String, id: String): String {
@@ -274,7 +276,23 @@ object ConversationStore {
     }
 
     private fun writeFile(f: File, c: Conversation) {
-        f.parentFile?.mkdirs()
-        f.writeText(toJson(c).toString(2), StandardCharsets.UTF_8)
+        atomicWrite(f, toJson(c).toString(2))
+    }
+
+    private fun atomicWrite(file: File, content: String) {
+        val parent = file.parentFile
+        if (parent != null && !parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+            throw IllegalStateException("Cannot create folder: " + parent.absolutePath)
+        }
+        val temporary = File(parent, file.name + ".tmp")
+        temporary.writeText(content, StandardCharsets.UTF_8)
+        if (file.exists() && !file.delete()) {
+            temporary.delete()
+            throw IllegalStateException("Cannot replace file: " + file.absolutePath)
+        }
+        if (!temporary.renameTo(file)) {
+            temporary.delete()
+            throw IllegalStateException("Cannot finish writing file: " + file.absolutePath)
+        }
     }
 }

@@ -10,16 +10,19 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.TypedValue
+import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -68,6 +71,8 @@ class FloatingMessengerService : Service() {
     private var bubbleView: View? = null
     private var panelView: View? = null
     private var transcriptView: TextView? = null
+    private var transcriptScroll: ScrollView? = null
+    private var inputView: EditText? = null
     private var statusView: TextView? = null
     private var expanded = false
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -76,7 +81,7 @@ class FloatingMessengerService : Service() {
     private val refreshRunnable = object : Runnable {
         override fun run() {
             if (!running) return
-            refreshTranscript()
+            if (expanded) refreshTranscript()
             ui.postDelayed(this, REFRESH_MS)
         }
     }
@@ -86,7 +91,7 @@ class FloatingMessengerService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
-        startForeground(NOTIF_ID, buildNotification("Floating messenger on"))
+        startForeground(NOTIF_ID, buildNotification("Terminal companion on"))
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     }
 
@@ -111,9 +116,16 @@ class FloatingMessengerService : Service() {
             return START_NOT_STICKY
         }
         if (bubbleView == null) {
-            attachBubble()
-            running = true
-            ui.post(refreshRunnable)
+            try {
+                attachBubble()
+                running = true
+                ui.post(refreshRunnable)
+            } catch (error: Exception) {
+                running = false
+                Toast.makeText(this, "Could not show floating companion: " + error.message, Toast.LENGTH_LONG).show()
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         return START_STICKY
     }
@@ -137,6 +149,8 @@ class FloatingMessengerService : Service() {
         panelView = null
         bubbleView = null
         transcriptView = null
+        transcriptScroll = null
+        inputView = null
         statusView = null
         expanded = false
     }
@@ -156,12 +170,16 @@ class FloatingMessengerService : Service() {
     private fun attachBubble() {
         val size = dp(56)
         val bubble = TextView(this).apply {
-            text = "OC"
+            text = "›"
             setTextColor(Color.WHITE)
             textSize = 16f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setBackgroundColor(0xFF3FB950.toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF3FB950.toInt())
+                setStroke(dp(2), Color.WHITE)
+            }
             setPadding(0, 0, 0, 0)
         }
         val params = WindowManager.LayoutParams(
@@ -198,8 +216,8 @@ class FloatingMessengerService : Service() {
                     val dx = (ev.rawX - downX).toInt()
                     val dy = (ev.rawY - downY).toInt()
                     if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
-                    params.x = startX + dx
-                    params.y = startY + dy
+                    params.x = (startX + dx).coerceIn(0, (resources.displayMetrics.widthPixels - size).coerceAtLeast(0))
+                    params.y = (startY + dy).coerceIn(0, (resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
                     try {
                         windowManager?.updateViewLayout(bubble, params)
                     } catch (_: Exception) {
@@ -234,8 +252,8 @@ class FloatingMessengerService : Service() {
             return
         }
         val density = resources.displayMetrics
-        val width = (density.widthPixels * 0.88f).toInt().coerceAtMost(dp(360))
-        val height = (density.heightPixels * 0.42f).toInt().coerceAtLeast(dp(220))
+        val width = (density.widthPixels * 0.92f).toInt().coerceAtMost((density.widthPixels - dp(16)).coerceAtLeast(dp(220))).coerceAtLeast(dp(220))
+        val height = (density.heightPixels * 0.50f).toInt().coerceAtMost((density.heightPixels - dp(96)).coerceAtLeast(dp(220))).coerceAtLeast(dp(220))
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -248,7 +266,7 @@ class FloatingMessengerService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "OpenCode · live"
+            text = "Terminal companion · live"
             setTextColor(0xFF3FB950.toInt())
             typeface = Typeface.MONOSPACE
             textSize = 13f
@@ -278,6 +296,32 @@ class FloatingMessengerService : Service() {
             text = "Waiting for session…"
         }
         scroll.addView(transcriptView)
+        transcriptScroll = scroll
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        inputView = EditText(this).apply {
+            hint = "Send input to active terminal session"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+            textSize = 12f
+            setTextColor(0xFFE6EDF3.toInt())
+            setHintTextColor(0xFF8B949E.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(6)
+            }
+        }
+        val sendButton = Button(this).apply {
+            text = "Send"
+            textSize = 11f
+            setOnClickListener { sendInput() }
+        }
+        composer.addView(inputView)
+        composer.addView(sendButton)
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -295,6 +339,7 @@ class FloatingMessengerService : Service() {
             }
         }
         actions.addView(actionBtn("Save") { saveCurrent() })
+        actions.addView(actionBtn("Next session") { focusNextSession() })
         actions.addView(actionBtn("Open app") {
             val i = Intent(this, TerminalActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -308,6 +353,7 @@ class FloatingMessengerService : Service() {
 
         root.addView(header)
         root.addView(scroll)
+        root.addView(composer)
         root.addView(actions)
 
         val params = WindowManager.LayoutParams(
@@ -321,6 +367,7 @@ class FloatingMessengerService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = dp(72)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         panelParams = params
         windowManager?.addView(root, params)
@@ -337,20 +384,48 @@ class FloatingMessengerService : Service() {
     private fun refreshTranscript() {
         val host = SessionHost.peek()
         val active = host?.active()
-        val mode = active?.mode ?: "none"
         val running = active?.running == true
-        statusView?.text = if (active == null) "no session" else "$mode ${if (running) "run" else "stop"}"
+        statusView?.text = if (active == null) "no session" else "${active.label} ${if (running) "• live" else "• stopped"}"
         val text = if (active == null) {
             "No active terminal session.\nOpen OpenCode or a shell, then tap the bubble."
         } else {
-            host.transcript(active.id).takeLast(12_000).ifBlank { "(empty transcript)" }
+            host.transcript(active.id).takeLast(12_000).ifBlank { "(waiting for terminal output)" }
         }
         transcriptView?.text = text
-        // keep scrolled to end
-        panelView?.findViewById<ScrollView>(transcriptView?.parent?.let { (it as? ScrollView)?.id } ?: 0)
-        (transcriptView?.parent as? ScrollView)?.post {
-            (transcriptView?.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
+        transcriptScroll?.post { transcriptScroll?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun sendInput() {
+        val host = SessionHost.peek()
+        val active = host?.active()
+        val value = inputView?.text?.toString().orEmpty()
+        if (active == null) {
+            Toast.makeText(this, "No active terminal session", Toast.LENGTH_SHORT).show()
+            return
         }
+        if (value.isBlank()) return
+        if (host.write(active.id, value + "\n")) {
+            inputView?.text?.clear()
+            refreshTranscript()
+        } else {
+            Toast.makeText(this, "The selected session is not running", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun focusNextSession() {
+        val host = SessionHost.peek()
+        val sessions = host?.sessions().orEmpty()
+        if (host == null || sessions.isEmpty()) {
+            Toast.makeText(this, "No terminal sessions", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (sessions.size == 1) {
+            Toast.makeText(this, "Only one terminal session is open", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val current = sessions.indexOfFirst { it.id == host.active()?.id }
+        host.focus(sessions[(current + 1) % sessions.size].id)
+        refreshTranscript()
     }
 
     private fun saveCurrent() {
@@ -374,10 +449,10 @@ class FloatingMessengerService : Service() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val ch = NotificationChannel(
             CHANNEL_ID,
-            "Floating messenger",
+            "Terminal companion",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "OpenCode floating messenger while coding"
+            description = "Live terminal output and input while coding"
             setShowBadge(false)
         }
         nm.createNotificationChannel(ch)
