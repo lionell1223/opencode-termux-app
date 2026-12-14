@@ -13,11 +13,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 class MainActivity : Activity() {
 
@@ -26,6 +28,9 @@ class MainActivity : Activity() {
         private const val REQUEST_NOTIFICATIONS = 4102
         private const val REQUEST_EXPORT_BACKUP = 4103
         private const val REQUEST_IMPORT_BACKUP = 4104
+        private const val REQUEST_IMPORT_PROJECT_FILES = 4105
+        private const val REQUEST_EXPORT_PROJECT_FILE = 4106
+        private const val MAX_PROJECT_IMPORT_BYTES = 1024L * 1024L * 1024L
     }
 
     private lateinit var statusView: TextView
@@ -43,6 +48,9 @@ class MainActivity : Activity() {
     private lateinit var importButton: Button
     private lateinit var backupExportButton: Button
     private lateinit var backupImportButton: Button
+    private lateinit var importFilesButton: Button
+    private lateinit var exportFilesButton: Button
+    private var pendingExportFile: File? = null
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
     private lateinit var launchToggle: CheckBox
@@ -70,6 +78,8 @@ class MainActivity : Activity() {
         importButton = findViewById(R.id.button_import_conversation)
         backupExportButton = findViewById(R.id.button_export_backup)
         backupImportButton = findViewById(R.id.button_import_backup)
+        importFilesButton = findViewById(R.id.button_import_files)
+        exportFilesButton = findViewById(R.id.button_export_files)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
         wakeToggle = findViewById(R.id.wake_lock_toggle)
         launchToggle = findViewById(R.id.launch_on_start_toggle)
@@ -89,6 +99,8 @@ class MainActivity : Activity() {
         importButton.setOnClickListener { startImportConversation() }
         backupExportButton.setOnClickListener { startBackupExport() }
         backupImportButton.setOnClickListener { startBackupImport() }
+        importFilesButton.setOnClickListener { startProjectFileImport() }
+        exportFilesButton.setOnClickListener { showProjectFileExportPicker() }
         diagnosticsButton.setOnClickListener { showDiagnostics() }
         aboutButton.setOnClickListener { showAbout() }
         rootModeToggle.setOnCheckedChangeListener { _, checked ->
@@ -157,9 +169,76 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android 11")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) {
+            if (requestCode == REQUEST_EXPORT_PROJECT_FILE) pendingExportFile = null
+            return
+        }
+        val uri = data?.data
         when (requestCode) {
+            REQUEST_IMPORT_PROJECT_FILES -> {
+                val selected = ArrayList<Uri>()
+                data?.clipData?.let { clip ->
+                    for (index in 0 until clip.itemCount) selected.add(clip.getItemAt(index).uri)
+                }
+                if (uri != null && selected.none { it == uri }) selected.add(uri)
+                if (selected.isEmpty()) return
+                Thread {
+                    var imported = 0
+                    var failed = 0
+                    var totalBytes = 0L
+                    val destinationDir = File(filesDir, "projects/imported")
+                    runCatching { destinationDir.mkdirs() }
+                    for (sourceUri in selected) {
+                        var temporary: File? = null
+                        try {
+                            check(destinationDir.isDirectory) { "Cannot create Projects/imported" }
+                            val name = projectImportName(sourceUri)
+                            val destination = uniqueProjectFile(destinationDir, name)
+                            temporary = File(destination.parentFile, destination.name + ".importing")
+                            val input = contentResolver.openInputStream(sourceUri)
+                                ?: error("Could not open " + name)
+                            input.use { source ->
+                                temporary.outputStream().buffered().use { output ->
+                                    val buffer = ByteArray(32 * 1024)
+                                    while (true) {
+                                        val read = source.read(buffer)
+                                        if (read < 0) break
+                                        totalBytes += read
+                                        check(totalBytes <= MAX_PROJECT_IMPORT_BYTES) { "Import exceeds the 1 GiB limit" }
+                                        output.write(buffer, 0, read)
+                                    }
+                                }
+                            }
+                            check(temporary.renameTo(destination)) { "Could not save " + name }
+                            imported++
+                        } catch (_: Exception) {
+                            temporary?.delete()
+                            failed++
+                        }
+                    }
+                    runOnUiThread {
+                        Toast.makeText(this, "Imported " + imported + " file(s); " + failed + " failed into Projects/imported", Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }
+            REQUEST_EXPORT_PROJECT_FILE -> {
+                val source = pendingExportFile
+                pendingExportFile = null
+                if (source == null || uri == null) return
+                Thread {
+                    val result = runCatching {
+                        val output = contentResolver.openOutputStream(uri)
+                            ?: error("Could not open the selected export destination")
+                        source.inputStream().buffered().use { input ->
+                            output.buffered().use { target -> input.copyTo(target) }
+                        }
+                        "Exported " + source.name
+                    }
+                    runOnUiThread {
+                        Toast.makeText(this, result.getOrElse { "File export failed: " + it.message }, Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }
             REQUEST_EXPORT_BACKUP -> Thread {
                 val result = runCatching {
                     val stream = contentResolver.openOutputStream(uri)
@@ -206,6 +285,73 @@ class MainActivity : Activity() {
                 .show()
             }
         }
+    }
+
+    private fun startProjectFileImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_PROJECT_FILES)
+    }
+
+    private fun showProjectFileExportPicker() {
+        val root = File(filesDir, "projects")
+        val files = root.walkTopDown()
+            .filter { file ->
+                file.isFile && runCatching {
+                    file.canonicalPath.startsWith(root.canonicalPath + File.separator)
+                }.getOrDefault(false)
+            }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .take(200)
+            .toList()
+        if (files.isEmpty()) {
+            Toast.makeText(this, "No files in Projects yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = files.map { file ->
+            file.relativeTo(root).invariantSeparatorsPath + " · " + file.length() + " bytes"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Export a project file")
+            .setItems(labels) { _, which ->
+                val source = files[which]
+                pendingExportFile = source
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_TITLE, source.name)
+                }
+                startActivityForResult(intent, REQUEST_EXPORT_PROJECT_FILE)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun projectImportName(uri: Uri): String {
+        val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        val raw = displayName?.substringAfterLast('/') ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported-file"
+        return raw.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('.').ifBlank { "imported-file" }
+    }
+
+    private fun uniqueProjectFile(directory: File, name: String): File {
+        var candidate = File(directory, name)
+        if (!candidate.exists()) return candidate
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val extension = if (dot > 0) name.substring(dot) else ""
+        var index = 1
+        while (candidate.exists()) {
+            candidate = File(directory, stem + "_" + index + extension)
+            index++
+        }
+        return candidate
     }
 
     private fun startBackupExport() {
