@@ -77,6 +77,7 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var attachedSession: TerminalSession? = null
+    private var requestedInitialSession = false
     private var fontSize = 12
 
     private val refreshRunnable = object : Runnable {
@@ -195,6 +196,8 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
     private fun attachBubble() {
         val size = dp(56)
         val bubble = TextView(this).apply {
+            contentDescription = "Open floating terminal"
+            isClickable = true
             text = "⌁"
             setTextColor(Color.WHITE)
             textSize = 22f
@@ -224,7 +227,8 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
         var startX = 0
         var startY = 0
         var moved = false
-        bubble.setOnTouchListener { _, event ->
+        bubble.setOnClickListener { togglePanel() }
+        bubble.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -244,9 +248,10 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) togglePanel()
+                    if (!moved) view.performClick()
                     true
                 }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
         }
@@ -336,6 +341,12 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
                     marginEnd = dp(3)
                 }
             }
+        actions.addView(actionButton("Start") {
+            requestedInitialSession = false
+            SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
+            statusView?.text = "Starting OpenCode…"
+            emptyView?.text = "Starting OpenCode…"
+        })
         actions.addView(actionButton("Keyboard") { showTerminalKeyboard() })
         actions.addView(actionButton("Next") { focusNextSession() })
         actions.addView(actionButton("Open app") {
@@ -374,36 +385,73 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
     }
 
     private fun refreshTerminal() {
-        val host = SessionHost.peek()
-        val active = host?.active()
-        val session = active?.let { host.sessionFor(it.id) }
+        var host = SessionHost.peek()
+        if (host == null) {
+            statusView?.text = "Starting OpenCode…"
+            showEmptyState("Starting the terminal service…")
+            if (!requestedInitialSession) {
+                requestedInitialSession = true
+                SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
+            }
+            return
+        }
+
+        var active = host.active()
+        if (active == null || !active.running) {
+            val fallback = host.sessions().lastOrNull { it.running }
+            if (fallback != null) {
+                host.focus(fallback.id)
+                active = host.active()
+            }
+        }
+        if (active == null) {
+            statusView?.text = "Starting OpenCode…"
+            showEmptyState(host.statusMessage ?: "Launching OpenCode for the first bubble tap…")
+            if (!requestedInitialSession) {
+                requestedInitialSession = true
+                SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
+            }
+            return
+        }
+
+        val session = host.sessionFor(active.id)
         statusView?.text = when {
-            active == null -> "no session"
-            session == null -> active.label + " · starting"
-            !active.running -> active.label + " · stopped"
-            else -> active.label + " · live"
+            session != null && active.running -> active.label + " · live"
+            active.running -> active.label + " · starting"
+            else -> active.label + " · stopped"
         }
         if (session == null) {
-            terminalView?.visibility = View.GONE
-            emptyView?.visibility = View.VISIBLE
-            emptyView?.text = if (active == null) {
-                "No active terminal session.\nOpen OpenCode or a shell first."
-            } else {
-                "Starting ${active.label}…"
-            }
+            showEmptyState(
+                if (active.running) {
+                    host.statusMessage?.takeIf { it.isNotBlank() } ?: "Starting ${active.label}…"
+                } else {
+                    "${active.label} stopped. Tap Start to launch OpenCode."
+                }
+            )
             attachedSession = null
             return
         }
+
         emptyView?.visibility = View.GONE
         terminalView?.visibility = View.VISIBLE
         if (attachedSession !== session) {
             attachedSession = session
             terminalView?.attachSession(session)
+            terminalView?.setTerminalCursorBlinkerState(true, true)
             terminalView?.requestFocus()
-            terminalView?.post { terminalView?.updateSize(); terminalView?.onScreenUpdated() }
+            terminalView?.post {
+                terminalView?.updateSize()
+                terminalView?.onScreenUpdated()
+            }
         } else {
             terminalView?.onScreenUpdated()
         }
+    }
+
+    private fun showEmptyState(message: String) {
+        terminalView?.visibility = View.GONE
+        emptyView?.visibility = View.VISIBLE
+        emptyView?.text = message
     }
 
     private fun showTerminalKeyboard() {
