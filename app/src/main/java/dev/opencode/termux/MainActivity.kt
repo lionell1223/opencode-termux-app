@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     companion object {
         private var launchedThisProcess = false
         private const val REQUEST_NOTIFICATIONS = 4102
+        private const val REQUEST_EXPORT_BACKUP = 4103
+        private const val REQUEST_IMPORT_BACKUP = 4104
     }
 
     private lateinit var statusView: TextView
@@ -39,6 +41,8 @@ class MainActivity : Activity() {
     private lateinit var overlayButton: Button
     private lateinit var conversationsButton: Button
     private lateinit var importButton: Button
+    private lateinit var backupExportButton: Button
+    private lateinit var backupImportButton: Button
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
     private lateinit var launchToggle: CheckBox
@@ -64,6 +68,8 @@ class MainActivity : Activity() {
         overlayButton = findViewById(R.id.button_overlay_permission)
         conversationsButton = findViewById(R.id.button_conversations)
         importButton = findViewById(R.id.button_import_conversation)
+        backupExportButton = findViewById(R.id.button_export_backup)
+        backupImportButton = findViewById(R.id.button_import_backup)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
         wakeToggle = findViewById(R.id.wake_lock_toggle)
         launchToggle = findViewById(R.id.launch_on_start_toggle)
@@ -81,6 +87,8 @@ class MainActivity : Activity() {
         overlayButton.setOnClickListener { requestOverlayPermission() }
         conversationsButton.setOnClickListener { showSavedConversations() }
         importButton.setOnClickListener { startImportConversation() }
+        backupExportButton.setOnClickListener { startBackupExport() }
+        backupImportButton.setOnClickListener { startBackupImport() }
         diagnosticsButton.setOnClickListener { showDiagnostics() }
         aboutButton.setOnClickListener { showAbout() }
         rootModeToggle.setOnCheckedChangeListener { _, checked ->
@@ -144,6 +152,85 @@ class MainActivity : Activity() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    @Deprecated("Deprecated in Android 11")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQUEST_EXPORT_BACKUP -> Thread {
+                val result = runCatching {
+                    val stream = contentResolver.openOutputStream(uri)
+                        ?: error("Could not open the selected backup destination.")
+                    stream.use { BackupArchive.export(this, it) }
+                }
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        result.fold({ it.message }, { "Backup export failed: ${it.message}" }),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }.start()
+            REQUEST_IMPORT_BACKUP -> AlertDialog.Builder(this)
+                .setTitle("Restore backup?")
+                .setMessage(
+                    "Matching files in home, projects and saved conversations will be replaced. " +
+                        "Export a backup of the current data first if you need to keep it."
+                )
+                .setPositiveButton("Restore") { _, _ ->
+                    Thread {
+                        val result = runCatching {
+                            val stream = contentResolver.openInputStream(uri)
+                                ?: error("Could not open the selected backup file.")
+                            stream.use { BackupArchive.import(this, it) }
+                        }
+                        runOnUiThread {
+                            Toast.makeText(
+                                this,
+                                result.fold({ it.message }, { "Backup restore failed: ${it.message}" }),
+                                Toast.LENGTH_LONG
+                            ).show()
+                            refreshEnvironment()
+                        }
+                    }.start()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    private fun startBackupExport() {
+        AlertDialog.Builder(this)
+            .setTitle("Export full backup")
+            .setMessage(
+                "The archive includes saved conversations, OpenCode configuration and project files. " +
+                    "It may contain private data or credentials. Keep it somewhere secure."
+            )
+            .setPositiveButton("Choose file") { _, _ ->
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/zip"
+                    putExtra(
+                        Intent.EXTRA_TITLE,
+                        "OpenCodeTermux-backup-${System.currentTimeMillis()}.zip"
+                    )
+                }
+                startActivityForResult(intent, REQUEST_EXPORT_BACKUP)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startBackupImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_BACKUP)
     }
 
     override fun onDestroy() {
