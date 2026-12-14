@@ -194,11 +194,12 @@ class MainActivity : Activity() {
                             check(destinationDir.isDirectory) { "Cannot create Projects/imported" }
                             val name = projectImportName(sourceUri)
                             val destination = uniqueProjectFile(destinationDir, name)
-                            temporary = File(destination.parentFile, destination.name + ".importing")
+                            val tempFile = File(destination.parentFile, destination.name + ".importing")
+                            temporary = tempFile
                             val input = contentResolver.openInputStream(sourceUri)
                                 ?: error("Could not open " + name)
                             input.use { source ->
-                                temporary.outputStream().buffered().use { output ->
+                                tempFile.outputStream().buffered().use { output ->
                                     val buffer = ByteArray(32 * 1024)
                                     while (true) {
                                         val read = source.read(buffer)
@@ -209,7 +210,7 @@ class MainActivity : Activity() {
                                     }
                                 }
                             }
-                            check(temporary.renameTo(destination)) { "Could not save " + name }
+                            check(tempFile.renameTo(destination)) { "Could not save " + name }
                             imported++
                         } catch (_: Exception) {
                             temporary?.delete()
@@ -239,9 +240,11 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
-            REQUEST_EXPORT_BACKUP -> Thread {
+            REQUEST_EXPORT_BACKUP -> {
+                val backupUri = uri ?: return
+                Thread {
                 val result = runCatching {
-                    val stream = contentResolver.openOutputStream(uri)
+                    val stream = contentResolver.openOutputStream(backupUri)
                         ?: error("Could not open the selected backup destination.")
                     stream.use { BackupArchive.export(this, it) }
                 }
@@ -253,7 +256,9 @@ class MainActivity : Activity() {
                     ).show()
                 }
             }.start()
+            }
             REQUEST_IMPORT_BACKUP -> {
+                val backupUri = uri ?: return
                 if (SessionHost.peek()?.sessions()?.any { it.running } == true) {
                     Toast.makeText(this, "Close all running terminal sessions before restoring a backup.", Toast.LENGTH_LONG).show()
                     return
@@ -267,7 +272,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("Restore") { _, _ ->
                     Thread {
                         val result = runCatching {
-                            val stream = contentResolver.openInputStream(uri)
+                            val stream = contentResolver.openInputStream(backupUri)
                                 ?: error("Could not open the selected backup file.")
                             stream.use { BackupArchive.import(this, it) }
                         }
