@@ -1,35 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenCode Termux</string>
-    <string name="main_title">OpenCode Termux</string>
-    <string name="main_subtitle">Sessions stay alive. Native OpenCode, Alpine Linux and an Android shell.</string>
+    <string name="main_title">[*/] OPENCODE TERMUX</string>
+    <string name="main_subtitle">ANDROID TERMINAL ENVIRONMENT • OPENCODE • LINUX • REA</string>
     <string name="launch_opencode">Launch OpenCode</string>
     <string name="launch_linux">New Linux shell</string>
     <string name="launch_shell">New Android shell</string>
     <string name="grant_storage">Grant file access for /sdcard</string>
     <string name="manage_storage">Manage file access</string>
-    <string name="bootstrap_python">Bootstrap REA analysis tools</string>
+    <string name="bootstrap_python">Bootstrap</string>
     <string name="open_remote_rea">Open remote REA analysis</string>
     <string name="resume_sessions">Resume terminal sessions</string>
     <string name="root_mode">Root mode (real chroot)</string>
-    <string name="wake_lock">Keep CPU awake while sessions run</string>
+    <string name="wake_lock">Keep CPU awake while sessions run (uses battery)</string>
     <string name="launch_on_start">Open OpenCode on a fresh start</string>
     <string name="diagnostics">Diagnostics</string>
-    <string name="about">About</string>
     <string name="paste">Paste</string>
-    <string name="keyboard">Keys</string>
     <string name="menu">Menu</string>
     <string name="new_session">+</string>
     <string name="environment">Environment</string>
     <string name="terminal_title">OpenCode</string>
-    <string name="auto_launch_note">A fresh process opens OpenCode once. Back returns here and leaves sessions running under the notification. Long-press a tab to close just that session.</string>
-    <string name="security_note">The wake lock is partial and capped at 6 hours. Root mode is real root and stays off until you enable it. Linux mounts /sdcard only after you grant file access.</string>
-    <string name="floating_messenger">Floating terminal companion</string>
-    <string name="floating_messenger_on">Show floating terminal companion</string>
-    <string name="floating_messenger_off">Hide floating terminal companion</string>
-    <string name="overlay_permission">Allow draw over apps</string>
-    <string name="save_conversation">Save conversation</string>
-    <string name="export_conversation">Export all conversations</string>
-    <string name="import_conversation">Import all conversations</string>
-    <string name="manage_conversations">Saved conversations</string>
+    <string name="auto_launch_note">BACK leaves the terminal service running. The ongoing notification shows session and network status. If Android kills the app process, saved session types are restarted as fresh sessions; live process state cannot be resumed.</string>
+    <string name="security_note">A partial wake lock helps keep CPU work active but cannot force a network connection. Battery-optimization exemption may improve background network availability. Root mode is real root; Linux mounts /sdcard only after you grant file access.</string>
 </resources>

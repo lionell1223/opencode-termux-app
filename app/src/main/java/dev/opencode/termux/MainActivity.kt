@@ -13,24 +13,19 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
 import android.widget.Toast
-import java.io.File
 
 class MainActivity : Activity() {
 
     companion object {
         private var launchedThisProcess = false
         private const val REQUEST_NOTIFICATIONS = 4102
-        private const val REQUEST_EXPORT_BACKUP = 4103
-        private const val REQUEST_IMPORT_BACKUP = 4104
-        private const val REQUEST_IMPORT_PROJECT_FILES = 4105
-        private const val REQUEST_EXPORT_PROJECT_FILE = 4106
-        private const val MAX_PROJECT_IMPORT_BYTES = 1024L * 1024L * 1024L
     }
 
     private lateinit var statusView: TextView
@@ -42,15 +37,8 @@ class MainActivity : Activity() {
     private lateinit var bootstrapButton: Button
     private lateinit var remoteReaButton: Button
     private lateinit var resumeButton: Button
-    private lateinit var floatingButton: Button
-    private lateinit var overlayButton: Button
-    private lateinit var conversationsButton: Button
-    private lateinit var importButton: Button
-    private lateinit var backupExportButton: Button
-    private lateinit var backupImportButton: Button
-    private lateinit var importFilesButton: Button
-    private lateinit var exportFilesButton: Button
-    private var pendingExportFile: File? = null
+    private lateinit var backgroundButton: Button
+    private lateinit var backgroundStatus: TextView
     private lateinit var rootModeToggle: CheckBox
     private lateinit var wakeToggle: CheckBox
     private lateinit var launchToggle: CheckBox
@@ -72,20 +60,13 @@ class MainActivity : Activity() {
         bootstrapButton = findViewById(R.id.button_bootstrap_python)
         remoteReaButton = findViewById(R.id.button_rea_remote)
         resumeButton = findViewById(R.id.button_resume)
-        floatingButton = findViewById(R.id.button_floating_messenger)
-        overlayButton = findViewById(R.id.button_overlay_permission)
-        conversationsButton = findViewById(R.id.button_conversations)
-        importButton = findViewById(R.id.button_import_conversation)
-        backupExportButton = findViewById(R.id.button_export_backup)
-        backupImportButton = findViewById(R.id.button_import_backup)
-        importFilesButton = findViewById(R.id.button_import_files)
-        exportFilesButton = findViewById(R.id.button_export_files)
+        backgroundButton = findViewById(R.id.button_background_reliability)
+        backgroundStatus = findViewById(R.id.background_status)
         rootModeToggle = findViewById(R.id.root_mode_toggle)
         wakeToggle = findViewById(R.id.wake_lock_toggle)
         launchToggle = findViewById(R.id.launch_on_start_toggle)
         rootModeExplainer = findViewById(R.id.root_mode_explainer)
         val diagnosticsButton = findViewById<Button>(R.id.button_diagnostics)
-        val aboutButton = findViewById<Button>(R.id.button_about)
 
         openCodeButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_OPENCODE) }
         linuxButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_LINUX) }
@@ -93,16 +74,8 @@ class MainActivity : Activity() {
         storageButton.setOnClickListener { showStorageAccessDialog() }
         bootstrapButton.setOnClickListener { launchTerminal(TerminalActivity.MODE_BOOTSTRAP) }
         remoteReaButton.setOnClickListener { openRemoteReaWorkflow() }
-        floatingButton.setOnClickListener { toggleFloatingMessenger() }
-        overlayButton.setOnClickListener { requestOverlayPermission() }
-        conversationsButton.setOnClickListener { showSavedConversations() }
-        importButton.setOnClickListener { startImportConversation() }
-        backupExportButton.setOnClickListener { startBackupExport() }
-        backupImportButton.setOnClickListener { startBackupImport() }
-        importFilesButton.setOnClickListener { startProjectFileImport() }
-        exportFilesButton.setOnClickListener { showProjectFileExportPicker() }
+        backgroundButton.setOnClickListener { requestBackgroundReliability() }
         diagnosticsButton.setOnClickListener { showDiagnostics() }
-        aboutButton.setOnClickListener { showAbout() }
         rootModeToggle.setOnCheckedChangeListener { _, checked ->
             if (updatingRootToggle) return@setOnCheckedChangeListener
             if (checked && !RuntimeManager.isRootAvailable()) {
@@ -133,6 +106,7 @@ class MainActivity : Activity() {
         }
 
         refreshEnvironment()
+        refreshBackgroundStatus()
         requestNotificationPermission()
 
         if (savedInstanceState == null && !launchedThisProcess && launchToggle.isChecked) {
@@ -146,7 +120,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshEnvironment()
-        refreshFloatingButton()
+        refreshBackgroundStatus()
     }
 
     override fun onRequestPermissionsResult(
@@ -164,235 +138,6 @@ class MainActivity : Activity() {
                 Toast.LENGTH_LONG
             ).show()
         }
-    }
-
-    @Deprecated("Deprecated in Android 11")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) {
-            if (requestCode == REQUEST_EXPORT_PROJECT_FILE) pendingExportFile = null
-            return
-        }
-        val uri = data?.data
-        when (requestCode) {
-            REQUEST_IMPORT_PROJECT_FILES -> {
-                val selected = ArrayList<Uri>()
-                data?.clipData?.let { clip ->
-                    for (index in 0 until clip.itemCount) selected.add(clip.getItemAt(index).uri)
-                }
-                if (uri != null && selected.none { it == uri }) selected.add(uri)
-                if (selected.isEmpty()) return
-                Thread {
-                    var imported = 0
-                    var failed = 0
-                    var totalBytes = 0L
-                    val destinationDir = File(filesDir, "projects/imported")
-                    runCatching { destinationDir.mkdirs() }
-                    for (sourceUri in selected) {
-                        var temporary: File? = null
-                        try {
-                            check(destinationDir.isDirectory) { "Cannot create Projects/imported" }
-                            val name = projectImportName(sourceUri)
-                            val destination = uniqueProjectFile(destinationDir, name)
-                            val tempFile = File(destination.parentFile, destination.name + ".importing")
-                            temporary = tempFile
-                            val input = contentResolver.openInputStream(sourceUri)
-                                ?: error("Could not open " + name)
-                            input.use { source ->
-                                tempFile.outputStream().buffered().use { output ->
-                                    val buffer = ByteArray(32 * 1024)
-                                    while (true) {
-                                        val read = source.read(buffer)
-                                        if (read < 0) break
-                                        totalBytes += read
-                                        check(totalBytes <= MAX_PROJECT_IMPORT_BYTES) { "Import exceeds the 1 GiB limit" }
-                                        output.write(buffer, 0, read)
-                                    }
-                                }
-                            }
-                            check(tempFile.renameTo(destination)) { "Could not save " + name }
-                            imported++
-                        } catch (_: Exception) {
-                            temporary?.delete()
-                            failed++
-                        }
-                    }
-                    runOnUiThread {
-                        Toast.makeText(this, "Imported " + imported + " file(s); " + failed + " failed into Projects/imported", Toast.LENGTH_LONG).show()
-                    }
-                }.start()
-            }
-            REQUEST_EXPORT_PROJECT_FILE -> {
-                val source = pendingExportFile
-                pendingExportFile = null
-                if (source == null || uri == null) return
-                Thread {
-                    val result = runCatching {
-                        val output = contentResolver.openOutputStream(uri)
-                            ?: error("Could not open the selected export destination")
-                        source.inputStream().buffered().use { input ->
-                            output.buffered().use { target -> input.copyTo(target) }
-                        }
-                        "Exported " + source.name
-                    }
-                    runOnUiThread {
-                        Toast.makeText(this, result.getOrElse { "File export failed: " + it.message }, Toast.LENGTH_LONG).show()
-                    }
-                }.start()
-            }
-            REQUEST_EXPORT_BACKUP -> {
-                val backupUri = uri ?: return
-                if (SessionHost.peek()?.sessions()?.any { it.running } == true) {
-                    Toast.makeText(this, "Close all running terminal sessions before exporting a full backup.", Toast.LENGTH_LONG).show()
-                    return
-                }
-                Thread {
-                val result = runCatching {
-                    val stream = contentResolver.openOutputStream(backupUri)
-                        ?: error("Could not open the selected backup destination.")
-                    stream.use { BackupArchive.export(this, it) }
-                }
-                runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        result.fold({ it.message }, { "Backup export failed: ${it.message}" }),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }.start()
-            }
-            REQUEST_IMPORT_BACKUP -> {
-                val backupUri = uri ?: return
-                if (SessionHost.peek()?.sessions()?.any { it.running } == true) {
-                    Toast.makeText(this, "Close all running terminal sessions before restoring a backup.", Toast.LENGTH_LONG).show()
-                    return
-                }
-                AlertDialog.Builder(this)
-                .setTitle("Restore backup?")
-                .setMessage(
-                    "Matching files in home, projects and saved conversations will be replaced. " +
-                        "Export a backup of the current data first if you need to keep it."
-                )
-                .setPositiveButton("Restore") { _, _ ->
-                    Thread {
-                        val result = runCatching {
-                            val stream = contentResolver.openInputStream(backupUri)
-                                ?: error("Could not open the selected backup file.")
-                            stream.use { BackupArchive.import(this, it) }
-                        }
-                        runOnUiThread {
-                            Toast.makeText(
-                                this,
-                                result.fold({ it.message }, { "Backup restore failed: ${it.message}" }),
-                                Toast.LENGTH_LONG
-                            ).show()
-                            refreshEnvironment()
-                        }
-                    }.start()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-            }
-        }
-    }
-
-    private fun startProjectFileImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivityForResult(intent, REQUEST_IMPORT_PROJECT_FILES)
-    }
-
-    private fun showProjectFileExportPicker() {
-        val root = File(filesDir, "projects")
-        val files = root.walkTopDown()
-            .filter { file ->
-                file.isFile && runCatching {
-                    file.canonicalPath.startsWith(root.canonicalPath + File.separator)
-                }.getOrDefault(false)
-            }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .take(200)
-            .toList()
-        if (files.isEmpty()) {
-            Toast.makeText(this, "No files in Projects yet", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val labels = files.map { file ->
-            file.relativeTo(root).invariantSeparatorsPath + " · " + file.length() + " bytes"
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Export a project file")
-            .setItems(labels) { _, which ->
-                val source = files[which]
-                pendingExportFile = source
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_TITLE, source.name)
-                }
-                startActivityForResult(intent, REQUEST_EXPORT_PROJECT_FILE)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun projectImportName(uri: Uri): String {
-        val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        val raw = displayName?.substringAfterLast('/') ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported-file"
-        return raw.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('.').ifBlank { "imported-file" }
-    }
-
-    private fun uniqueProjectFile(directory: File, name: String): File {
-        var candidate = File(directory, name)
-        if (!candidate.exists()) return candidate
-        val dot = name.lastIndexOf('.')
-        val stem = if (dot > 0) name.substring(0, dot) else name
-        val extension = if (dot > 0) name.substring(dot) else ""
-        var index = 1
-        while (candidate.exists()) {
-            candidate = File(directory, stem + "_" + index + extension)
-            index++
-        }
-        return candidate
-    }
-
-    private fun startBackupExport() {
-        AlertDialog.Builder(this)
-            .setTitle("Export full backup")
-            .setMessage(
-                "The archive includes saved conversations, OpenCode configuration and project files. " +
-                    "Close all running terminal sessions first so OpenCode can finish writing its session data. " +
-                    "It may contain private data or credentials. Keep it somewhere secure."
-            )
-            .setPositiveButton("Choose file") { _, _ ->
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/zip"
-                    putExtra(
-                        Intent.EXTRA_TITLE,
-                        "OpenCodeTermux-backup-${System.currentTimeMillis()}.zip"
-                    )
-                }
-                startActivityForResult(intent, REQUEST_EXPORT_BACKUP)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun startBackupImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivityForResult(intent, REQUEST_IMPORT_BACKUP)
     }
 
     override fun onDestroy() {
@@ -538,120 +283,43 @@ class MainActivity : Activity() {
             .show()
     }
 
-    
-    private fun refreshFloatingButton() {
-        if (!::floatingButton.isInitialized) return
-        floatingButton.text = if (FloatingMessengerService.isRunning()) {
-            getString(R.string.floating_messenger_off)
+    private fun refreshBackgroundStatus() {
+        if (!::backgroundStatus.isInitialized) return
+        val manager = getSystemService(POWER_SERVICE) as PowerManager
+        val exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || manager.isIgnoringBatteryOptimizations(packageName)
+        backgroundStatus.text = if (exempt) {
+            "BACKGROUND: unrestricted by battery optimization. Network availability still depends on Android and your carrier."
         } else {
-            getString(R.string.floating_messenger_on)
+            "BACKGROUND: battery optimization may pause network access while the screen is off."
         }
-        overlayButton.text = if (OverlayPermission.canDrawOverlays(this)) {
-            "Draw over apps: allowed"
-        } else {
-            getString(R.string.overlay_permission)
-        }
+        backgroundButton.text = if (exempt) "Background restrictions: exempt" else "Improve background reliability"
     }
 
-    private fun requestOverlayPermission() {
-        if (OverlayPermission.canDrawOverlays(this)) {
-            Toast.makeText(this, "Draw over apps already allowed", Toast.LENGTH_SHORT).show()
-            refreshFloatingButton()
-            return
-        }
-        Toast.makeText(this, "Enable OpenCode Termux in the next screen", Toast.LENGTH_LONG).show()
-        OverlayPermission.request(this)
-    }
-
-    private fun toggleFloatingMessenger() {
-        if (!OverlayPermission.canDrawOverlays(this)) {
-            requestOverlayPermission()
-            return
-        }
-        if (FloatingMessengerService.isRunning()) {
-            FloatingMessengerService.hide(this)
-            Toast.makeText(this, "Floating terminal companion closed", Toast.LENGTH_SHORT).show()
-        } else {
-            FloatingMessengerService.show(this)
-            Toast.makeText(this, "Floating terminal companion on — tap the bubble", Toast.LENGTH_LONG).show()
-        }
-        ui.postDelayed({ refreshFloatingButton() }, 400)
-    }
-
-    private fun startImportConversation() {
-        val result = ConversationStore.importAll(this)
-        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-    }
-
-
-    private fun exportAllConversations() {
-        val result = ConversationStore.exportAll(this)
-        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-    }
-
-
-    private fun showSavedConversations() {
-        val path = ConversationStore.publicPath(this)
-        val items = ConversationStore.list(this)
-        if (items.isEmpty()) {
+    private fun requestBackgroundReliability() {
+        val manager = getSystemService(POWER_SERVICE) as PowerManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || manager.isIgnoringBatteryOptimizations(packageName)) {
             AlertDialog.Builder(this)
-                .setTitle("Saved conversations")
-                .setMessage(
-                    "None yet.\n\nFolder:\n$path\n\n" +
-                        "Save from a terminal session, or drop .txt/.json into that folder and Import all."
-                )
-                .setPositiveButton("Import all") { _, _ -> startImportConversation() }
-                .setNeutralButton("Export all") { _, _ -> exportAllConversations() }
-                .setNegativeButton("Close", null)
+                .setTitle("Background reliability")
+                .setMessage("Battery optimization is already not restricting this app. Keep the ongoing terminal notification visible, allow background data, and disable vendor battery-killer restrictions if your device has them.")
+                .setPositiveButton("OK", null)
                 .show()
             return
         }
-        val labels = items.map { c ->
-            val preview = c.text.lineSequence().firstOrNull()?.take(40) ?: ""
-            "${c.title}\n${c.mode} · ${c.text.length} chars · $preview"
-        }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Saved conversations")
-            .setItems(labels) { _, which ->
-                val c = items[which]
-                AlertDialog.Builder(this)
-                    .setTitle(c.title)
-                    .setMessage(c.text.take(4000) + if (c.text.length > 4000) "\n…" else "")
-                    .setPositiveButton("Export this") { _, _ ->
-                        val r = ConversationStore.exportOne(this, c)
-                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+            .setTitle("Allow reliable background sessions?")
+            .setMessage("Android Doze and manufacturer battery managers can suspend background network traffic even while a terminal process exists. Allowing this app to ignore battery optimization can reduce interruptions, but uses more battery and cannot guarantee a connection when Wi-Fi or mobile data is unavailable.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open system prompt") { _, _ ->
+                val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                runCatching { startActivity(request) }
+                    .onFailure {
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }.onFailure { error ->
+                            Toast.makeText(this, "Open Android app battery settings manually: ${error.message}", Toast.LENGTH_LONG).show()
+                        }
                     }
-                    .setNeutralButton("Delete") { _, _ ->
-                        ConversationStore.delete(this, c.id)
-                        Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Close", null)
-                    .show()
             }
-            .setPositiveButton("Import all") { _, _ -> startImportConversation() }
-            .setNeutralButton("Export all") { _, _ -> exportAllConversations() }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-
-    private fun showAbout() {
-        AlertDialog.Builder(this)
-            .setTitle("About OpenCode Termux")
-            .setMessage(
-                "OpenCode Termux 2.1.1\n\n" +
-                    "A terminal host with a native Android arm64 OpenCode binary, an Alpine " +
-                    "Linux rootfs under PRoot, and an Android shell. Sessions stay running in " +
-                    "a foreground service after you leave the screen. No Termux app is required.\n\n" +
-                    "OpenCode runs from applicationInfo.nativeLibraryDir. Pinch the terminal to " +
-                    "zoom. Long-press a link to open it. Linux shims repair DNS and refuse to " +
-                    "exec a command that is not actually in the rootfs.\n\n" +
-                    "Root mode, when su exists, is a real chroot into the same /home/opencode " +
-                    "tree. It stays off until you enable it.\n\n" +
-                    "Upstream: termux/termux-app, Hope2333/opencode-termux, anomalyco/opencode, " +
-                    "termux/proot, alpinelinux.org. See README, NOTICE and third_party/ for licenses."
-            )
-            .setPositiveButton("Close", null)
             .show()
     }
 }

@@ -94,6 +94,14 @@ object Diagnostics {
             appendLine("app: ${context.packageName} ${versionName(context)}")
             appendLine("Android API: ${Build.VERSION.SDK_INT}")
             appendLine("primary ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
+            val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            appendLine("ignores battery optimization: ${Build.VERSION.SDK_INT < Build.VERSION_CODES.M || power.isIgnoringBatteryOptimizations(context.packageName)}")
+            val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val activeNetwork = connectivity.activeNetwork
+            val networkCapabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+            appendLine("network has internet: ${networkCapabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true}")
+            appendLine("network validated: ${networkCapabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}")
+            appendLine("background data policy: ${connectivity.restrictBackgroundStatus}")
             appendLine("device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("nativeLibraryDir: ${env.nativeLibraryDir?.absolutePath ?: "<missing>"}")
             appendLine("binary: ${binary?.absolutePath ?: "<missing>"}")
