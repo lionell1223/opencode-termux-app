@@ -24,4 +24,12 @@
     <string name="terminal_title">OpenCode</string>
     <string name="auto_launch_note">A fresh process opens OpenCode once. Back returns here and leaves sessions running under the notification. Long-press a tab to close just that session.</string>
     <string name="security_note">The wake lock is partial and capped at 6 hours. Root mode is real root and stays off until you enable it. Linux mounts /sdcard only after you grant file access.</string>
+    <string name="floating_messenger">Floating messenger</string>
+    <string name="floating_messenger_on">Show floating messenger</string>
+    <string name="floating_messenger_off">Hide floating messenger</string>
+    <string name="overlay_permission">Allow draw over apps</string>
+    <string name="save_conversation">Save conversation</string>
+    <string name="export_conversation">Export all conversations</string>
+    <string name="import_conversation">Import all conversations</string>
+    <string name="manage_conversations">Saved conversations</string>
 </resources>
