@@ -280,7 +280,6 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
     }
 
     private fun openFallbackTerminal() {
-        SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
         val intent = Intent(this, TerminalActivity::class.java)
             .putExtra(TerminalActivity.EXTRA_MODE, TerminalActivity.MODE_OPENCODE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
