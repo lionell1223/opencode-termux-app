@@ -37,7 +37,10 @@ object BackupArchive {
             for (name in roots) {
                 val source = File(base, name)
                 if (!source.exists()) continue
-                val files = source.walkTopDown().filter { it.isFile }.toList()
+                val files = source.walkTopDown()
+                    .onEnter { directory -> !(name == "home" && directory.isDirectory && directory.name == ".cache") }
+                    .filter { it.isFile && runCatching { it.canonicalPath.startsWith(base.canonicalPath + File.separator) }.getOrDefault(false) }
+                    .toList()
                 for (file in files) {
                     val relative = file.relativeTo(base).invariantSeparatorsPath
                     zip.putNextEntry(ZipEntry(relative))
