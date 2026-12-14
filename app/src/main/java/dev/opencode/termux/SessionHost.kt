@@ -339,7 +339,7 @@ class SessionHost : Service(), TerminalSessionClient {
                     else -> {
                         roster.close(id)
                         val shellId = roster.add(TerminalActivity.MODE_SHELL, "Android shell").id
-                        snapshotIds[shellId] = "terminal-" + UUID.randomUUID().toString()
+                        snapshotIds[shellId] = UUID.randomUUID().toString()
                         adopt(shellId, sessionManager.startShell(env, this), "Android shell")
                         statusMessage = env.fatalIssues.joinToString(" ").ifBlank {
                             "OpenCode cannot start on this device. A diagnostic shell is open instead."
