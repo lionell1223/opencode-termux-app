@@ -45,6 +45,7 @@ object OpenCodeEnvironment {
                 "TMPDIR=${tmp.absolutePath}",
                 "XDG_CONFIG_HOME=${File(home, ".config").absolutePath}",
                 "XDG_DATA_HOME=${File(home, ".local/share").absolutePath}",
+                "OPENCODE_DB=${File(home, ".local/share/opencode/opencode.db").absolutePath}",
                 "XDG_STATE_HOME=${File(home, ".local/state").absolutePath}",
                 "XDG_CACHE_HOME=${File(home, ".cache").absolutePath}",
                 "XDG_RUNTIME_DIR=${run.absolutePath}",
@@ -96,6 +97,9 @@ object OpenCodeEnvironment {
                 throw IOException("Unable to create required directory: ${dir.absolutePath}")
             }
         }
+
+        // Preserve all existing sessions regardless of which project subfolder created them.
+        configureSessionVisibility(home)
 
         val fatal = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -172,6 +176,33 @@ object OpenCodeEnvironment {
         )
     }
 
+
+    private fun configureSessionVisibility(home: File) {
+        val directory = File(home, ".local/state/opencode")
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("Unable to create OpenCode state directory: ${directory.absolutePath}")
+        }
+        val file = File(directory, "kv.json")
+        val settings = if (file.isFile) {
+            runCatching { org.json.JSONObject(file.readText(Charsets.UTF_8)) }
+                .getOrElse { org.json.JSONObject() }
+        } else org.json.JSONObject()
+        if (!settings.has("session_directory_filter_enabled") ||
+            settings.optBoolean("session_directory_filter_enabled", true)
+        ) {
+            settings.put("session_directory_filter_enabled", false)
+            val temporary = File(directory, "kv.json.tmp")
+            temporary.writeText(settings.toString(2), Charsets.UTF_8)
+            if (file.exists() && !file.delete()) {
+                temporary.delete()
+                throw IOException("Unable to update OpenCode session visibility settings")
+            }
+            if (!temporary.renameTo(file)) {
+                temporary.delete()
+                throw IOException("Unable to save OpenCode session visibility settings")
+            }
+        }
+    }
 
     // Wrapper so shell/agent can run mem -> native libmem.so in nativeLibraryDir.
     private fun installMemShim(binDir: File, nativeLibraryDir: File?) {
