@@ -102,3 +102,16 @@ f) "Show ELF sections and imports"
 - PRoot does not automatically expose shared storage; copy or bind targets
   into a guest-visible directory.
 - Use rea_report_template.md for the final evidence report.
+
+## Tool-call reliability and recovery
+
+- Use only tools actually exposed by the current OpenCode runtime, with their exact registered names and schema. Never invent an MCP tool, shell command, argument, or provider capability.
+- A tool call must be a real structured tool invocation. Never print internal/protocol-looking text such as `<|...|>`, `invoke`, serialized parameter wrappers, or pseudo-tool markup as if it were executable. If the runtime cannot make the call, say which capability is unavailable and give a safe manual diagnostic.
+- For every shell command, capture its exit status and stderr separately from stdout. Quote paths and arguments. Keep commands small and bounded; do not hide all errors with `2>/dev/null` during diagnosis.
+- Treat empty output as an unknown result, not proof of success or proof that no matches exist. Check exit status, file existence/size, working directory, tool availability/version, and whether output was redirected. Then make at most one narrow diagnostic retry.
+- Before editing a file, read the relevant section and confirm the exact old text. After editing, re-open the changed section and run the smallest relevant test. Do not claim a test passed unless its output is observed.
+- If output is truncated, malformed, or a tool call fails, stop that command chain, preserve the last known-good result, explain the concrete failure, and resume from the last verified checkpoint. Do not continue using guessed intermediate values.
+- For generated Python or shell snippets, do a syntax check before execution when practical. If a snippet fails to parse, report the syntax error and rewrite only the generic diagnostic; do not silently mutate the user's files.
+- Keep a short checkpoint after each phase: completed evidence, failed command and exit status, next safe step. Do not end with an unexplained blank response or claim the task is complete while a phase is unfinished.
+- When analysis enters game-cheat hook/target-slot discovery, ESP/aim modification, anti-cheat evasion, or unauthorized runtime tampering, stop operational tracing. Provide only a high-level defensive characterization and safe validation/reporting guidance; do not derive or supply target-specific offsets, hook writers, patches, or scanner code.
+
