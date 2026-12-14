@@ -16,8 +16,9 @@ exact previous execution point.
 
 ## Full backup
 
-Use **Export full backup (.zip)** and save the archive to a location outside
-the app, such as Downloads, Documents, an SD card, or a cloud drive. The ZIP
+Close all running terminal sessions, then use **Export full backup (.zip)** and
+save the archive to a location outside the app, such as Downloads, Documents,
+an SD card, or a cloud drive. The ZIP
 contains:
 
 - `home/` — OpenCode configuration, data, and session database.
@@ -33,7 +34,7 @@ keys, and private project files; keep it private.
 After reinstalling or clearing app data, install/open the app, choose
 **Import / restore backup (.zip)**, and select the archive. Restore replaces
 files with matching paths in the included folders. Close all running terminal
-sessions before restoring.
+sessions before exporting or restoring.
 
 **Important:** Android Clear data erases app-private files. Automatic snapshots
 help with app/process interruptions, but they cannot survive Clear data by
