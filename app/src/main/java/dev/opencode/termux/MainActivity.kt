@@ -313,7 +313,11 @@ class MainActivity : Activity() {
                 val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
                 runCatching { startActivity(request) }
                     .onFailure {
-                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }.onFailure { error ->
+                            Toast.makeText(this, "Open Android app battery settings manually: ${error.message}", Toast.LENGTH_LONG).show()
+                        }
                     }
             }
             .show()
