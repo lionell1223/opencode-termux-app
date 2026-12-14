@@ -101,6 +101,7 @@ object Diagnostics {
             val networkCapabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
             appendLine("network has internet: ${networkCapabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true}")
             appendLine("network validated: ${networkCapabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}")
+            appendLine("background data policy: ${connectivity.restrictBackgroundStatus}")
             appendLine("device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("nativeLibraryDir: ${env.nativeLibraryDir?.absolutePath ?: "<missing>"}")
             appendLine("binary: ${binary?.absolutePath ?: "<missing>"}")
