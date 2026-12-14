@@ -1,5 +1,11 @@
 # Session and file backups
 
+In the OpenCode TUI, use **`/sessions`** (plural) to open the built-in session
+picker; `/session` is not the built-in picker command. The app pins the OpenCode
+SQLite database path under `home/.local/share/opencode/opencode.db` and disables
+the current-project-only session filter so sessions from other project folders
+remain visible. The diagnostics screen reports whether that database exists.
+
 OpenCode Termux stores user data in the app-private `filesDir` tree. The app's
 OpenCode home is `home/`, projects are in `projects/`, and saved transcript
 snapshots are in `conversations/`. OpenCode's own data under
