@@ -407,13 +407,13 @@ class SessionHost : Service(), TerminalSessionClient {
      * readable recovery record, not a resumable process image.
      */
     private fun scheduleTranscriptSnapshot(id: Long) {
-        snapshotTasks.remove(id)?.let { main.removeCallbacks(it) }
+        if (snapshotTasks.containsKey(id)) return
         val task = Runnable {
             snapshotTasks.remove(id)
             persistTranscript(id)
         }
         snapshotTasks[id] = task
-        main.postDelayed(task, 1800L)
+        main.postDelayed(task, 5000L)
     }
 
     private fun persistTranscript(id: Long) {
@@ -598,6 +598,7 @@ class SessionHost : Service(), TerminalSessionClient {
 
     override fun onSessionFinished(finishedSession: TerminalSession) {
         val id = idOf(finishedSession) ?: return
+        snapshotTasks.remove(id)?.let { main.removeCallbacks(it) }
         persistTranscript(id)
         roster.markExited(id, finishedSession.exitStatus)
         val entry = roster.all().firstOrNull { it.id == id }
