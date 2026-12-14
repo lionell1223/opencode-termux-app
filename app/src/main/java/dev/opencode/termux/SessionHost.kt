@@ -138,8 +138,9 @@ class SessionHost : Service(), TerminalSessionClient {
     }
 
     override fun onDestroy() {
+        roster.all().forEach { entry -> persistTranscript(entry.id) }
         instance = null
-        worker.shutdownNow()
+        worker.shutdown()
         processes.values.forEach { session ->
             if (session.getEmulator() != null) session.finishIfRunning()
         }
