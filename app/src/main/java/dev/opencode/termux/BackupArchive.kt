@@ -68,12 +68,12 @@ object BackupArchive {
                 count++
                 require(count <= MAX_ENTRIES) { "Backup has too many entries." }
                 val name = entry.name.replace('\\', '/')
-                val parts = name.split('/')
+                val parts = name.trimEnd('/').split('/')
                 require(!name.startsWith("/") && parts.none { it == ".." || it.isBlank() }) {
                     "Unsafe backup path: " + name
                 }
                 val root = parts.firstOrNull()
-                if (root !in roots) {
+                if (root == null || !roots.contains(root)) {
                     zip.closeEntry()
                     continue
                 }
