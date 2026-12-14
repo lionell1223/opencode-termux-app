@@ -25,8 +25,10 @@ contains:
 - `conversations/` — saved transcript snapshots.
 
 The Linux root filesystem and bundled native runtime are excluded because the
-app can reinstall them. The archive can contain credentials, API keys, and
-private project files; keep it private.
+app can reinstall them. Individual files can also be imported from Android's
+file picker into `projects/imported/`, or exported from the Projects folder to
+an Android-selected destination. The archive can contain credentials, API
+keys, and private project files; keep it private.
 
 After reinstalling or clearing app data, install/open the app, choose
 **Import / restore backup (.zip)**, and select the archive. Restore replaces
@@ -36,4 +38,7 @@ sessions before restoring.
 **Important:** Android Clear data erases app-private files. Automatic snapshots
 help with app/process interruptions, but they cannot survive Clear data by
 themselves. Export the ZIP to shared storage before clearing data, then import
-it afterward. A live process itself cannot be preserved by any app backup.
+it afterward. A live process itself cannot be preserved by any app backup. The floating
+terminal companion shows the active terminal's rendered output and can send
+input; it is not a separate chat client and does not manufacture message
+bubbles from terminal text.
