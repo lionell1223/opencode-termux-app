@@ -227,7 +227,7 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
         var startX = 0
         var startY = 0
         var moved = false
-        bubble.setOnClickListener { togglePanel() }
+        bubble.setOnClickListener { handleBubbleTap() }
         bubble.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -266,6 +266,29 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
         }
         windowManager?.addView(bubble, params)
         bubbleView = bubble
+    }
+
+    /** Keep a failed popup from turning a bubble tap into a no-op. */
+    private fun handleBubbleTap() {
+        try {
+            togglePanel()
+        } catch (error: Exception) {
+            Log.e("FloatingTerminal", "Could not open floating terminal panel", error)
+            Toast.makeText(this, "Floating panel failed; opening terminal screen.", Toast.LENGTH_LONG).show()
+            openFallbackTerminal()
+        }
+    }
+
+    private fun openFallbackTerminal() {
+        SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
+        val intent = Intent(this, TerminalActivity::class.java)
+            .putExtra(TerminalActivity.EXTRA_MODE, TerminalActivity.MODE_OPENCODE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        runCatching { startActivity(intent) }
+            .onFailure {
+                Log.e("FloatingTerminal", "Could not open terminal fallback", it)
+                Toast.makeText(this, "Could not open terminal: ${it.message}", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun togglePanel() {
@@ -391,12 +414,9 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
         } catch (error: Exception) {
             panelView = null
             expanded = false
-            Toast.makeText(this, "Floating panel unavailable: ${error.message}. Opening terminal app.", Toast.LENGTH_LONG).show()
-            SessionHost.request(this, TerminalActivity.MODE_OPENCODE)
-            startActivity(
-                Intent(this, TerminalActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
+            Log.e("FloatingTerminal", "WindowManager rejected floating terminal panel", error)
+            Toast.makeText(this, "Floating panel unavailable. Opening terminal screen.", Toast.LENGTH_LONG).show()
+            openFallbackTerminal()
         }
     }
 
