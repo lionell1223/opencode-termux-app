@@ -221,8 +221,8 @@ class TerminalActivity : Activity(), TerminalViewClient {
             button.text = entry.label
             button.isAllCaps = false
             button.isSelected = entry.id == activeId
-            button.textSize = 12f
-            button.typeface = Typeface.MONOSPACE
+            button.textSize = 13f
+            button.typeface = Typeface.create("sans-serif", if (entry.id == activeId) Typeface.BOLD else Typeface.NORMAL)
             button.setTextColor(getColor(R.color.key_text))
             button.background = getDrawable(R.drawable.bg_key)
             button.minWidth = 0
