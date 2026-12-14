@@ -151,18 +151,6 @@ class SessionHost : Service(), TerminalSessionClient {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        if (roster.runningCount() > 0) {
-            val restart = Intent(this, SessionHost::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(restart)
-            } else {
-                startService(restart)
-            }
-        }
-        super.onTaskRemoved(rootIntent)
-    }
-
     override fun onDestroy() {
         persistRecoverableSessions()
         runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
