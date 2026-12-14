@@ -101,6 +101,7 @@ class SessionHost : Service(), TerminalSessionClient {
     private lateinit var sessionManager: SessionManager
     private var wake: PowerManager.WakeLock? = null
     private var networkAvailable = false
+    private var restoringSavedSessions = false
     private val connectivityManager by lazy {
         getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
     }
@@ -144,7 +145,13 @@ class SessionHost : Service(), TerminalSessionClient {
                 return START_NOT_STICKY
             }
             statusMessage = "Android restarted the terminal service. Restoring fresh sessions; process state cannot be resumed."
-            savedModes.forEach { open(it) }
+            restoringSavedSessions = true
+            try {
+                savedModes.forEach { open(it) }
+            } finally {
+                restoringSavedSessions = false
+                persistRecoverableSessions()
+            }
         }
         return START_STICKY
     }
@@ -458,10 +465,12 @@ class SessionHost : Service(), TerminalSessionClient {
     }
 
     private fun persistRecoverableSessions() {
+        if (restoringSavedSessions) return
         val modes = roster.all().filter { it.running }.map { it.mode }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString(RECOVERABLE_MODES, SessionRecoveryPolicy.encode(modes))
-            .apply()
+            .commit()
+        if (!saved) Log.w(TAG, "Could not persist recoverable session list")
     }
 
     private fun refreshNetworkState() {
