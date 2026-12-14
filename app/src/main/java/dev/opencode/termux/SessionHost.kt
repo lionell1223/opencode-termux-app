@@ -241,7 +241,7 @@ class SessionHost : Service(), TerminalSessionClient {
             }
         }
         val entry = roster.add(mode, labelFor(mode))
-        snapshotIds[entry.id] = "terminal-" + UUID.randomUUID().toString()
+        snapshotIds[entry.id] = UUID.randomUUID().toString()
         if (!initialInput.isNullOrEmpty()) inputs[entry.id] = initialInput
         if (isLinux(mode)) {
             statusMessage = "Preparing the Linux environment. First use extracts the bundled rootfs."
