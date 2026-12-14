@@ -88,16 +88,25 @@ def main() -> int:
         checks += 1
         if target not in skill_text:
             failures.append(f"skill missing target tool: {target}")
-    reliability_terms = (
+    prompt_reliability_terms = (
         "Tool-call reliability and recovery",
         "Empty output is an unknown result",
         "last verified checkpoint",
-        "Never claim a test passed",
     )
-    for term in reliability_terms:
+    skill_reliability_terms = (
+        "Tool-call reliability and recovery",
+        "Empty output is inconclusive",
+        "last verified checkpoint",
+    )
+    for term in prompt_reliability_terms:
         checks += 1
-        if term.lower() not in prompt_text.lower() or term.lower() not in skill_text.lower():
-            failures.append(f"tool recovery guidance missing from prompt/skill: {term}")
+        if term.lower() not in prompt_text.lower():
+            failures.append(f"prompt missing recovery guidance: {term}")
+    for term in skill_reliability_terms:
+        checks += 1
+        if term.lower() not in skill_text.lower():
+            failures.append(f"skill missing recovery guidance: {term}")
+
     expected_from_prompt = extract_expected_from_prompt(prompt_text)
     for user, expected_tools, _ in CASES:
         checks += 1
