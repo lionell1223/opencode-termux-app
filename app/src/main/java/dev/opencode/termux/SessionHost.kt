@@ -121,10 +121,10 @@ class SessionHost : Service(), TerminalSessionClient {
         instance = this
         sessionManager = SessionManager(this)
         createChannels()
+        enterForeground()
         refreshNetworkState()
         runCatching { connectivityManager.registerDefaultNetworkCallback(networkCallback) }
             .onFailure { Log.w(TAG, "Could not monitor network state", it) }
-        enterForeground()
         drainPending()
     }
 
