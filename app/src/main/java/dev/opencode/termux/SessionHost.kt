@@ -10,6 +10,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -51,7 +54,7 @@ class SessionHost : Service(), TerminalSessionClient {
         const val PREFS = "terminal_ui"
         const val PREF_WAKE = "wake_lock"
         private const val WAKE_TAG = "opencode:sessions"
-        private const val WAKE_CAP_MS = 6L * 60L * 60L * 1000L
+        private const val RECOVERABLE_MODES = "recoverable_session_modes"
 
         @Volatile
         var instance: SessionHost? = null
@@ -97,6 +100,19 @@ class SessionHost : Service(), TerminalSessionClient {
     private val snapshotTasks = mutableMapOf<Long, Runnable>()
     private lateinit var sessionManager: SessionManager
     private var wake: PowerManager.WakeLock? = null
+    private var networkAvailable = false
+    private val connectivityManager by lazy {
+        getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+    }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { main.post { refreshNetworkState() } }
+        override fun onLost(network: Network) { main.post { refreshNetworkState() } }
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            main.post { setNetworkAvailable(validated) }
+        }
+    }
     var statusMessage: String? = null
         private set
 
@@ -105,6 +121,9 @@ class SessionHost : Service(), TerminalSessionClient {
         instance = this
         sessionManager = SessionManager(this)
         createChannels()
+        refreshNetworkState()
+        runCatching { connectivityManager.registerDefaultNetworkCallback(networkCallback) }
+            .onFailure { Log.w(TAG, "Could not monitor network state", it) }
         enterForeground()
         drainPending()
     }
@@ -117,8 +136,17 @@ class SessionHost : Service(), TerminalSessionClient {
         }
         drainPending()
         if (intent == null && roster.all().isEmpty()) {
-            stopSelf()
-            return START_NOT_STICKY
+            val savedModes = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(RECOVERABLE_MODES, "")
+                .orEmpty()
+                .split(',')
+                .filter { it in setOf(TerminalActivity.MODE_OPENCODE, TerminalActivity.MODE_LINUX, TerminalActivity.MODE_PYTHON, TerminalActivity.MODE_SHELL) }
+            if (savedModes.isEmpty()) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            statusMessage = "Android restarted the terminal service. Restoring fresh sessions; process state cannot be resumed."
+            savedModes.forEach { open(it) }
         }
         return START_STICKY
     }
@@ -138,6 +166,8 @@ class SessionHost : Service(), TerminalSessionClient {
     }
 
     override fun onDestroy() {
+        persistRecoverableSessions()
+        runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
         roster.all().forEach { entry -> persistTranscript(entry.id) }
         snapshotTasks.values.forEach { main.removeCallbacks(it) }
         snapshotTasks.clear()
@@ -168,6 +198,7 @@ class SessionHost : Service(), TerminalSessionClient {
         val session = processes.remove(id)
         inputs.remove(id)
         roster.close(id)
+        persistRecoverableSessions()
         if (session?.getEmulator() != null) session.finishIfRunning()
         if (roster.all().isEmpty()) {
             main.post {
@@ -196,6 +227,7 @@ class SessionHost : Service(), TerminalSessionClient {
             roster.close(id)
         }
         inputs.clear()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(RECOVERABLE_MODES).apply()
         releaseWake()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -241,6 +273,7 @@ class SessionHost : Service(), TerminalSessionClient {
             }
         }
         val entry = roster.add(mode, labelFor(mode))
+        persistRecoverableSessions()
         snapshotIds[entry.id] = UUID.randomUUID().toString()
         if (!initialInput.isNullOrEmpty()) inputs[entry.id] = initialInput
         if (isLinux(mode)) {
@@ -353,6 +386,7 @@ class SessionHost : Service(), TerminalSessionClient {
                         roster.markExited(id, 1)
                         roster.rename(id, "OpenCode (failed)")
                         val shellId = roster.add(TerminalActivity.MODE_SHELL, "Android shell").id
+                        persistRecoverableSessions()
                         snapshotIds[shellId] = "terminal-" + UUID.randomUUID().toString()
                         adopt(shellId, shell, "Android shell")
                         statusMessage = "OpenCode failed to launch: ${error.message}"
@@ -437,7 +471,29 @@ class SessionHost : Service(), TerminalSessionClient {
         }.onFailure { Log.w(TAG, "Snapshot worker unavailable for session " + id, it) }
     }
 
+    private fun persistRecoverableSessions() {
+        val modes = roster.all().filter { it.running && it.mode != TerminalActivity.MODE_BOOTSTRAP }.map { it.mode }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(RECOVERABLE_MODES, modes.joinToString(",")).apply()
+    }
+
+    private fun refreshNetworkState() {
+        val active = connectivityManager.activeNetwork
+        val capabilities = active?.let { connectivityManager.getNetworkCapabilities(it) }
+        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        setNetworkAvailable(validated)
+    }
+
+    private fun setNetworkAvailable(available: Boolean) {
+        if (networkAvailable == available) return
+        networkAvailable = available
+        statusMessage = if (available) "Network connection is available." else "Network is unavailable or not validated. The terminal remains running; reconnect Wi-Fi/mobile data and retry the request."
+        refreshNotification()
+        dispatchChanged()
+    }
+
     private fun changed() {
+        persistRecoverableSessions()
         updateWake()
         if (instance === this) refreshNotification()
         dispatchChanged()
@@ -478,7 +534,8 @@ class SessionHost : Service(), TerminalSessionClient {
         val running = roster.runningCount()
         val active = roster.active()?.label ?: "no session"
         val wakeNote = if (wake?.isHeld == true) " · wake lock" else ""
-        val text = "$running running · $active$wakeNote"
+        val networkNote = if (networkAvailable) " · online" else " · offline"
+        val text = "$running running · $active$wakeNote$networkNote"
         val open = PendingIntent.getActivity(
             this,
             1,
@@ -512,7 +569,7 @@ class SessionHost : Service(), TerminalSessionClient {
                 val pm = getSystemService(POWER_SERVICE) as PowerManager
                 wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG).apply {
                     setReferenceCounted(false)
-                    acquire(WAKE_CAP_MS)
+                    acquire()
                 }
             }
         } else if (lock?.isHeld == true) {
@@ -601,6 +658,7 @@ class SessionHost : Service(), TerminalSessionClient {
         snapshotTasks.remove(id)?.let { main.removeCallbacks(it) }
         persistTranscript(id)
         roster.markExited(id, finishedSession.exitStatus)
+        persistRecoverableSessions()
         val entry = roster.all().firstOrNull { it.id == id }
         if (entry != null && !entry.label.endsWith("(exited)") && !entry.label.endsWith("(failed)")) {
             roster.rename(id, entry.label.substringBefore(" (exited)") + " (exited)")
