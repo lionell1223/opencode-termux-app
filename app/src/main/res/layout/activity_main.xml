@@ -115,22 +115,20 @@
             android:text="@string/open_remote_rea" />
 
         <Button
-            android:id="@+id/button_floating_messenger"
+            android:id="@+id/button_background_reliability"
             style="@style/SecondaryButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/floating_messenger_on" />
+            android:text="Improve background reliability" />
 
-        <Button
-            android:id="@+id/button_overlay_permission"
-            style="@style/SecondaryButton"
+        <TextView
+            android:id="@+id/background_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/overlay_permission" />
-
-
-
-
+            android:layout_marginTop="6dp"
+            android:fontFamily="monospace"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
 
 
 
@@ -181,30 +179,13 @@
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
 
-        <LinearLayout
+        <Button
+            android:id="@+id/button_diagnostics"
+            style="@style/SecondaryButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/button_diagnostics"
-                style="@style/SecondaryButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginRight="5dp"
-                android:layout_weight="1"
-                android:text="@string/diagnostics" />
-
-            <Button
-                android:id="@+id/button_about"
-                style="@style/SecondaryButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="5dp"
-                android:layout_weight="1"
-                android:text="@string/about" />
-        </LinearLayout>
+            android:text="@string/diagnostics" />
 
         <TextView
             android:layout_width="match_parent"
