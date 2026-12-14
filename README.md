@@ -15,9 +15,10 @@ OpenCode release.
 
 ## Status
 
-- Version 2.0.0 keeps OpenCode, Linux and Android shell sessions alive in a
-  foreground service after you leave the screen, with a tab strip, pinch-zoom,
-  link long-press, bell alerts and a session-scoped partial wake lock. Linux shims now
+- Version 2.3.0 uses a pure-black Termux-inspired terminal UI. OpenCode, Linux
+  and Android shell sessions are owned by a sticky foreground service, with
+  session-type recovery after Android recreates the app process, network-state
+  monitoring and an optional battery-optimization exemption. Linux shims now
   repair an empty `resolv.conf` and refuse to exec a command that is not in the
   rootfs. Root mode chroots into the same `/home/opencode` tree as PRoot, so
   `pkg` and pip installs stay on `PATH`. Version 1.2.0 added dual runtime modes,
@@ -57,7 +58,8 @@ OpenCode release.
   is granted. Python scripts, `.sh` scripts and nano can then work directly on
   device files.
 - Provides an Android shell fallback, diagnostics, restart, selectable/copyable
-  terminal text, clipboard paste, extra keys, and font-size controls.
+  terminal text, clipboard paste, and Termux-style extra keys. Tap the terminal
+  surface to open the system keyboard.
 - Turns on `FLAG_KEEP_SCREEN_ON` while a terminal is open.
 
 ## Development environment features
