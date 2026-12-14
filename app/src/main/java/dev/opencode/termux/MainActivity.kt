@@ -288,9 +288,9 @@ class MainActivity : Activity() {
         val manager = getSystemService(POWER_SERVICE) as PowerManager
         val exempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || manager.isIgnoringBatteryOptimizations(packageName)
         backgroundStatus.text = if (exempt) {
-            "BACKGROUND: unrestricted by battery optimization. Network availability still depends on Android and your carrier."
+            "BACKGROUND: battery exemption is active. Android and remote providers can still reset long-running network streams."
         } else {
-            "BACKGROUND: battery optimization may pause network access while the screen is off."
+            "BACKGROUND: Doze or OEM power controls may pause network traffic. Exemption reduces risk but cannot guarantee uninterrupted provider connections."
         }
         backgroundButton.text = if (exempt) "Background restrictions: exempt" else "Improve background reliability"
     }

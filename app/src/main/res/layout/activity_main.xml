@@ -9,15 +9,15 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingLeft="24dp"
-        android:paddingTop="36dp"
-        android:paddingRight="24dp"
+        android:paddingLeft="20dp"
+        android:paddingTop="28dp"
+        android:paddingRight="20dp"
         android:paddingBottom="28dp">
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:text="@string/main_title"
             android:textColor="@color/accent"
             android:textSize="28sp"
@@ -27,7 +27,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:text="@string/main_subtitle"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
@@ -43,7 +43,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
+                android:fontFamily="sans"
                 android:text="@string/environment"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp"
@@ -54,7 +54,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="7dp"
-                android:fontFamily="monospace"
+                android:fontFamily="sans"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
 
@@ -63,7 +63,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:fontFamily="monospace"
+                android:fontFamily="sans"
                 android:lineSpacingExtra="2dp"
                 android:textColor="@color/text_secondary"
                 android:textIsSelectable="true"
@@ -126,7 +126,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
 
@@ -145,7 +145,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:text="@string/root_mode"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
@@ -155,7 +155,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:lineSpacingExtra="2dp"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
@@ -165,7 +165,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:text="@string/wake_lock"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
@@ -174,7 +174,7 @@
             android:id="@+id/launch_on_start_toggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:text="@string/launch_on_start"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
@@ -191,7 +191,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:lineSpacingExtra="3dp"
             android:text="@string/auto_launch_note"
             android:textColor="@color/text_secondary"
@@ -201,7 +201,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:fontFamily="monospace"
+            android:fontFamily="sans"
             android:lineSpacingExtra="3dp"
             android:text="@string/security_note"
             android:textColor="@color/accent_dim"
