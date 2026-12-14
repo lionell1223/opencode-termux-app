@@ -248,7 +248,16 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) view.performClick()
+                    if (moved) {
+                        params.x = if (params.x + size / 2 < resources.displayMetrics.widthPixels / 2) {
+                            dp(8)
+                        } else {
+                            (resources.displayMetrics.widthPixels - size - dp(8)).coerceAtLeast(0)
+                        }
+                        runCatching { windowManager?.updateViewLayout(bubble, params) }
+                    } else {
+                        view.performClick()
+                    }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> true
@@ -371,10 +380,23 @@ class FloatingMessengerService : Service(), SessionHost.Listener, TerminalViewCl
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         panelParams = params
-        windowManager?.addView(root, params)
-        panelView = root
-        expanded = true
-        refreshTerminal()
+        try {
+            val manager = windowManager ?: error("Window service is unavailable")
+            manager.addView(root, params)
+            panelView = root
+            expanded = true
+            root.isFocusableInTouchMode = true
+            root.requestFocus()
+            refreshTerminal()
+        } catch (error: Exception) {
+            panelView = null
+            expanded = false
+            Toast.makeText(this, "Floating panel unavailable: ${error.message}. Opening terminal app.", Toast.LENGTH_LONG).show()
+            startActivity(
+                Intent(this, TerminalActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
     }
 
     private fun collapsePanel() {
