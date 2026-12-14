@@ -23,6 +23,7 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.UUID
 
 /**
  * Owns terminal processes so they keep running after TerminalActivity is
@@ -92,6 +93,8 @@ class SessionHost : Service(), TerminalSessionClient {
     private val roster = SessionRoster()
     private val processes = linkedMapOf<Long, TerminalSession>()
     private val inputs = mutableMapOf<Long, String>()
+    private val snapshotIds = mutableMapOf<Long, String>()
+    private val snapshotTasks = mutableMapOf<Long, Runnable>()
     private lateinit var sessionManager: SessionManager
     private var wake: PowerManager.WakeLock? = null
     var statusMessage: String? = null
@@ -156,6 +159,9 @@ class SessionHost : Service(), TerminalSessionClient {
     }
 
     fun close(id: Long) {
+        persistTranscript(id)
+        snapshotTasks.remove(id)?.let { main.removeCallbacks(it) }
+        snapshotIds.remove(id)
         val session = processes.remove(id)
         inputs.remove(id)
         roster.close(id)
@@ -179,6 +185,9 @@ class SessionHost : Service(), TerminalSessionClient {
 
     fun stopAll() {
         roster.all().map { it.id }.forEach { id ->
+            persistTranscript(id)
+            snapshotTasks.remove(id)?.let { main.removeCallbacks(it) }
+            snapshotIds.remove(id)
             val session = processes.remove(id)
             if (session?.getEmulator() != null) session.finishIfRunning()
             roster.close(id)
@@ -229,6 +238,7 @@ class SessionHost : Service(), TerminalSessionClient {
             }
         }
         val entry = roster.add(mode, labelFor(mode))
+        snapshotIds[entry.id] = "terminal-" + UUID.randomUUID().toString()
         if (!initialInput.isNullOrEmpty()) inputs[entry.id] = initialInput
         if (isLinux(mode)) {
             statusMessage = "Preparing the Linux environment. First use extracts the bundled rootfs."
@@ -387,6 +397,41 @@ class SessionHost : Service(), TerminalSessionClient {
         queued.forEach { open(it.mode, it.initialInput) }
     }
 
+    /**
+     * Keep a durable transcript snapshot for each live terminal session. This is a
+     * readable recovery record, not a resumable process image.
+     */
+    private fun scheduleTranscriptSnapshot(id: Long) {
+        snapshotTasks.remove(id)?.let { main.removeCallbacks(it) }
+        val task = Runnable {
+            snapshotTasks.remove(id)
+            persistTranscript(id)
+        }
+        snapshotTasks[id] = task
+        main.postDelayed(task, 1800L)
+    }
+
+    private fun persistTranscript(id: Long) {
+        val entry = roster.all().firstOrNull { it.id == id } ?: return
+        val text = transcript(id)
+        if (text.isBlank()) return
+        val stableId = snapshotIds[id] ?: return
+        val title = entry.label.removeSuffix(" (exited)").removeSuffix(" (failed)")
+        runCatching {
+            worker.execute {
+                runCatching {
+                    ConversationStore.save(
+                        applicationContext,
+                        text = text,
+                        mode = entry.mode,
+                        title = title,
+                        existingId = stableId
+                    )
+                }.onFailure { Log.w(TAG, "Could not save session snapshot " + id, it) }
+            }
+        }.onFailure { Log.w(TAG, "Snapshot worker unavailable for session " + id, it) }
+    }
+
     private fun changed() {
         updateWake()
         if (instance === this) refreshNotification()
@@ -531,6 +576,7 @@ class SessionHost : Service(), TerminalSessionClient {
 
     override fun onTextChanged(changedSession: TerminalSession) {
         val id = idOf(changedSession) ?: return
+        scheduleTranscriptSnapshot(id)
         listeners.forEach { it.onSessionText(id) }
     }
 
@@ -547,6 +593,7 @@ class SessionHost : Service(), TerminalSessionClient {
 
     override fun onSessionFinished(finishedSession: TerminalSession) {
         val id = idOf(finishedSession) ?: return
+        persistTranscript(id)
         roster.markExited(id, finishedSession.exitStatus)
         val entry = roster.all().firstOrNull { it.id == id }
         if (entry != null && !entry.label.endsWith("(exited)") && !entry.label.endsWith("(failed)")) {
