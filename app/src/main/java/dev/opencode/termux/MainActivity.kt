@@ -639,7 +639,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("About OpenCode Termux")
             .setMessage(
-                "OpenCode Termux 2.0.0\n\n" +
+                "OpenCode Termux 2.1.1\n\n" +
                     "A terminal host with a native Android arm64 OpenCode binary, an Alpine " +
                     "Linux rootfs under PRoot, and an Android shell. Sessions stay running in " +
                     "a foreground service after you leave the screen. No Termux app is required.\n\n" +
