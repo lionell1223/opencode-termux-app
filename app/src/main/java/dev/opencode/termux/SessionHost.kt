@@ -467,7 +467,8 @@ class SessionHost : Service(), TerminalSessionClient {
     private fun refreshNetworkState() {
         val active = connectivityManager.activeNetwork
         val capabilities = active?.let { connectivityManager.getNetworkCapabilities(it) }
-        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+        val validated = capabilities != null &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         setNetworkAvailable(validated)
     }
