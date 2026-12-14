@@ -139,6 +139,8 @@ class SessionHost : Service(), TerminalSessionClient {
 
     override fun onDestroy() {
         roster.all().forEach { entry -> persistTranscript(entry.id) }
+        snapshotTasks.values.forEach { main.removeCallbacks(it) }
+        snapshotTasks.clear()
         instance = null
         worker.shutdown()
         processes.values.forEach { session ->
@@ -337,6 +339,7 @@ class SessionHost : Service(), TerminalSessionClient {
                     else -> {
                         roster.close(id)
                         val shellId = roster.add(TerminalActivity.MODE_SHELL, "Android shell").id
+                        snapshotIds[shellId] = "terminal-" + UUID.randomUUID().toString()
                         adopt(shellId, sessionManager.startShell(env, this), "Android shell")
                         statusMessage = env.fatalIssues.joinToString(" ").ifBlank {
                             "OpenCode cannot start on this device. A diagnostic shell is open instead."
@@ -350,6 +353,7 @@ class SessionHost : Service(), TerminalSessionClient {
                         roster.markExited(id, 1)
                         roster.rename(id, "OpenCode (failed)")
                         val shellId = roster.add(TerminalActivity.MODE_SHELL, "Android shell").id
+                        snapshotIds[shellId] = "terminal-" + UUID.randomUUID().toString()
                         adopt(shellId, shell, "Android shell")
                         statusMessage = "OpenCode failed to launch: ${error.message}"
                     } else {
