@@ -106,6 +106,13 @@ def main() -> int:
         checks += 1
         if term.lower() not in skill_text.lower():
             failures.append(f"skill missing recovery guidance: {term}")
+    for label, source in (("prompt", prompt_text), ("skill", skill_text)):
+        checks += 1
+        if "Never leak tool-protocol markup" not in source:
+            failures.append(f"{label} missing protocol-markup guard")
+        checks += 1
+        if "actual tool interface" not in source:
+            failures.append(f"{label} missing real-tool-interface requirement")
 
     expected_from_prompt = extract_expected_from_prompt(prompt_text)
     for user, expected_tools, _ in CASES:
