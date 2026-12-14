@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -115,9 +116,16 @@ class FloatingMessengerService : Service() {
             return START_NOT_STICKY
         }
         if (bubbleView == null) {
-            attachBubble()
-            running = true
-            ui.post(refreshRunnable)
+            try {
+                attachBubble()
+                running = true
+                ui.post(refreshRunnable)
+            } catch (error: Exception) {
+                running = false
+                Toast.makeText(this, "Could not show floating companion: " + error.message, Toast.LENGTH_LONG).show()
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         return START_STICKY
     }
@@ -167,7 +175,11 @@ class FloatingMessengerService : Service() {
             textSize = 16f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setBackgroundColor(0xFF3FB950.toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF3FB950.toInt())
+                setStroke(dp(2), Color.WHITE)
+            }
             setPadding(0, 0, 0, 0)
         }
         val params = WindowManager.LayoutParams(
@@ -204,8 +216,8 @@ class FloatingMessengerService : Service() {
                     val dx = (ev.rawX - downX).toInt()
                     val dy = (ev.rawY - downY).toInt()
                     if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
-                    params.x = startX + dx
-                    params.y = startY + dy
+                    params.x = (startX + dx).coerceIn(0, (resources.displayMetrics.widthPixels - size).coerceAtLeast(0))
+                    params.y = (startY + dy).coerceIn(0, (resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
                     try {
                         windowManager?.updateViewLayout(bubble, params)
                     } catch (_: Exception) {
@@ -240,8 +252,8 @@ class FloatingMessengerService : Service() {
             return
         }
         val density = resources.displayMetrics
-        val width = (density.widthPixels * 0.92f).toInt().coerceAtLeast(dp(220)).coerceAtMost(density.widthPixels - dp(16))
-        val height = (density.heightPixels * 0.50f).toInt().coerceAtLeast(dp(250)).coerceAtMost(density.heightPixels - dp(96))
+        val width = (density.widthPixels * 0.92f).toInt().coerceAtMost((density.widthPixels - dp(16)).coerceAtLeast(dp(220))).coerceAtLeast(dp(220))
+        val height = (density.heightPixels * 0.50f).toInt().coerceAtMost((density.heightPixels - dp(96)).coerceAtLeast(dp(220))).coerceAtLeast(dp(220))
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -392,7 +404,7 @@ class FloatingMessengerService : Service() {
             return
         }
         if (value.isBlank()) return
-        if (host.write(active.id, value + "\\n")) {
+        if (host.write(active.id, value + "\n")) {
             inputView?.text?.clear()
             refreshTranscript()
         } else {
@@ -412,7 +424,7 @@ class FloatingMessengerService : Service() {
             return
         }
         val current = sessions.indexOfFirst { it.id == host.active()?.id }
-        host.focus(sessions[(current + 1).mod(sessions.size)].id)
+        host.focus(sessions[(current + 1) % sessions.size].id)
         refreshTranscript()
     }
 
