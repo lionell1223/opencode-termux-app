@@ -53,13 +53,8 @@ class TerminalActivity : Activity(), TerminalViewClient {
         private const val MENU_BOOTSTRAP_PYTHON = 12
         private const val MENU_PROCESS_LIST = 13
         private const val MENU_CLOSE = 14
-        private const val MENU_SHARE = 15
         private const val MENU_COMMAND = 16
-        private const val MENU_SAVE_CONVERSATION = 17
-        private const val MENU_EXPORT_CONVERSATION = 18
-        private const val MENU_IMPORT_CONVERSATION = 19
         private const val MENU_FLOATING_MESSENGER = 20
-        private const val MENU_SAVED_CONVERSATIONS = 21
     }
 
 
@@ -343,12 +338,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
         menu.menu.add(0, MENU_NEW_SHELL, 5, "New Android shell")
         menu.menu.add(0, MENU_COMMAND, 6, "Send command")
         menu.menu.add(0, MENU_CLOSE, 7, "Close this session")
-        menu.menu.add(0, MENU_SAVE_CONVERSATION, 8, "Save conversation")
-        menu.menu.add(0, MENU_EXPORT_CONVERSATION, 9, "Export all conversations")
-        menu.menu.add(0, MENU_IMPORT_CONVERSATION, 10, "Import all conversations")
-        menu.menu.add(0, MENU_SAVED_CONVERSATIONS, 11, "Saved conversations")
         menu.menu.add(0, MENU_FLOATING_MESSENGER, 12, "Floating messenger")
-        menu.menu.add(0, MENU_SHARE, 13, "Share transcript")
         menu.menu.add(0, MENU_GRANT_STORAGE, 9, "Grant file access")
         menu.menu.add(0, MENU_PASTE, 10, "Paste")
         menu.menu.add(0, MENU_KEYBOARD, 11, "Keyboard")
@@ -375,12 +365,7 @@ class TerminalActivity : Activity(), TerminalViewClient {
                     SessionHost.peek()?.active()?.let { confirmClose(it.id, it.label) }
                     true
                 }
-                MENU_SAVE_CONVERSATION -> { saveConversation(); true }
-                MENU_EXPORT_CONVERSATION -> { exportConversation(); true }
-                MENU_IMPORT_CONVERSATION -> { importConversation(); true }
-                MENU_SAVED_CONVERSATIONS -> { showSavedConversations(); true }
                 MENU_FLOATING_MESSENGER -> { toggleFloatingMessenger(); true }
-                MENU_SHARE -> { shareTranscript(); true }
                 MENU_GRANT_STORAGE -> { showStorageAccessDialog(); true }
                 MENU_PASTE -> { pasteFromClipboard(); true }
                 MENU_KEYBOARD -> { showKeyboard(); true }
@@ -415,83 +400,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
     }
 
 
-    private fun saveConversation() {
-        val host = SessionHost.peek() ?: return
-        val active = host.active() ?: run {
-            Toast.makeText(this, "No active session", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val text = host.transcript(active.id)
-        if (text.isBlank()) {
-            Toast.makeText(this, "Nothing to save yet", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val conv = ConversationStore.save(this, text = text, mode = active.mode)
-        val path = ConversationStore.publicPath(this)
-        Toast.makeText(this, "Saved: ${conv.title}\n→ $path", Toast.LENGTH_LONG).show()
-    }
-
-
-    private fun exportConversation() {
-        // Export active session first (save), then dump ALL conversations to the fixed folder.
-        val host = SessionHost.peek()
-        val active = host?.active()
-        if (active != null) {
-            val text = host.transcript(active.id)
-            if (text.isNotBlank()) {
-                ConversationStore.save(this, text = text, mode = active.mode)
-            }
-        }
-        val result = ConversationStore.exportAll(this)
-        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-    }
-
-
-    private fun importConversation() {
-        val result = ConversationStore.importAll(this)
-        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-    }
-
-
-    private fun showSavedConversations() {
-        val path = ConversationStore.publicPath(this)
-        val items = ConversationStore.list(this)
-        if (items.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("Saved conversations")
-                .setMessage("None yet.\n\nFolder:\n$path\n\nDrop .txt/.json there and Import all.")
-                .setPositiveButton("Import all") { _, _ -> importConversation() }
-                .setNeutralButton("Export all") { _, _ -> exportConversation() }
-                .setNegativeButton("Close", null)
-                .show()
-            return
-        }
-        val labels = items.map { "${it.title} (${it.text.length} chars)" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Saved conversations")
-            .setItems(labels) { _, which ->
-                val c = items[which]
-                AlertDialog.Builder(this)
-                    .setTitle(c.title)
-                    .setMessage(c.text.take(3500) + if (c.text.length > 3500) "\n…" else "")
-                    .setPositiveButton("Export this") { _, _ ->
-                        val r = ConversationStore.exportOne(this, c)
-                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
-                    }
-                    .setNeutralButton("Delete") { _, _ ->
-                        ConversationStore.delete(this, c.id)
-                        Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Close", null)
-                    .show()
-            }
-            .setPositiveButton("Import all") { _, _ -> importConversation() }
-            .setNeutralButton("Export all") { _, _ -> exportConversation() }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-
     private fun toggleFloatingMessenger() {
         if (!OverlayPermission.canDrawOverlays(this)) {
             Toast.makeText(this, "Allow draw over apps, then try again", Toast.LENGTH_LONG).show()
@@ -505,20 +413,6 @@ class TerminalActivity : Activity(), TerminalViewClient {
             FloatingMessengerService.show(this)
             Toast.makeText(this, "Floating messenger on — tap OC bubble", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun shareTranscript() {
-        val host = SessionHost.peek() ?: return
-        val id = host.active()?.id ?: return
-        val text = host.transcript(id).takeLast(100_000)
-        if (text.isBlank()) {
-            Toast.makeText(this, "Nothing to share yet", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, "Session transcript"))
     }
 
     private fun showProcessVisibility() {
