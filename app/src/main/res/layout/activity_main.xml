@@ -128,47 +128,11 @@
             android:layout_height="wrap_content"
             android:text="@string/overlay_permission" />
 
-        <Button
-            android:id="@+id/button_conversations"
-            style="@style/SecondaryButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/manage_conversations" />
 
-        <Button
-            android:id="@+id/button_import_conversation"
-            style="@style/SecondaryButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/import_conversation" />
 
-        <Button
-            android:id="@+id/button_export_backup"
-            style="@style/PrimaryButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Export full backup (.zip)" />
 
-        <Button
-            android:id="@+id/button_import_backup"
-            style="@style/SecondaryButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Import / restore backup (.zip)" />
 
-        <Button
-            android:id="@+id/button_import_files"
-            style="@style/SecondaryButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Import files into Projects" />
 
-        <Button
-            android:id="@+id/button_export_files"
-            style="@style/SecondaryButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Export a project file" />
 
         <Button
             android:id="@+id/button_resume"
