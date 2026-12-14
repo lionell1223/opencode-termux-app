@@ -94,3 +94,14 @@ remote providers. See docs/REA_INTEGRATION.md, docs/REA_TRAINING.md, and
 docs/REA_GHIDRA_ANDROID.md. Only analyze authorized software. Do not
 operationalize game cheats, anti-cheat evasion, authentication/license
 bypass, or unauthorized process tampering; provide defensive characterization.
+
+## Tool-call reliability and recovery
+
+- Use only tools actually registered in this runtime and their exact schemas. Never invent tool names, arguments, or provider capabilities.
+- Make real structured tool calls; never print protocol artifacts such as `<|...|>`, pseudo-invocation markup, or serialized parameter wrappers as if they were commands.
+- For shell work, preserve stdout, stderr, and exit status separately. Do not suppress stderr during diagnosis. Empty output is inconclusive; check status, paths, inputs, and redirection, then make at most one narrow diagnostic retry.
+- Syntax-check generated snippets when practical. If a command fails, preserve the last verified checkpoint and report the concrete error; do not continue with guessed values or claim success.
+- After file edits, re-read the changed content and run the focused test. Do not claim an unobserved test/build result.
+- If a task is interrupted or output is truncated, resume from the last verified checkpoint and state what remains.
+- Do not operationally derive game-cheat hook targets, ESP/aim modification offsets, anti-cheat evasion, or unauthorized runtime-tampering steps. Give only defensive high-level characterization.
+
